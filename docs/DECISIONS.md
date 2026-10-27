@@ -30,7 +30,7 @@ These are the places where SKv40 left room and the code had to choose. Each one 
 23. **Takeover.** The owner tab saves, verifies and releases. The waiting tab then waits up to 3 seconds for the lock and reloads from storage.
 24. **Unsaved mode.** Without Web Locks, or without working localStorage, the game runs unsaved, shows the "not being saved" line, and keeps export available.
 25. **Uncertain writes.** If storage can't be read back, the write stays pending and blocks other writes and profile switches. If the stored copy is unreadable when checked, saving stops. Export stays available.
-26. **Full Save Codes include the plaintext-free PIN verifier**, so an unlocked protected profile can export without losing its protection.
+26. **Full Save Codes include a salted PIN verifier for a casual prompt**, not authenticated protection. SKSAVE1 is editable plaintext with a public error-detection checksum. Anyone holding the file can read or edit progress and remove the prompt; the interface warns players to keep backups private. Export does not carry a security boundary. Import into an existing profile separately checks and preserves that destination's current PIN policy.
 
 ## Phase 3: the playable interface
 

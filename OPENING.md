@@ -28,7 +28,7 @@ Then open http://localhost:8000/ in Chrome, Edge or Safari.
 ## Test-candidate status
 
 - This is not a public release. Story cards are review-required drafts. Ellie's scenes have not had the informed Diné review the specification requires before release.
-- A PIN is a casual lock for shared devices, not encryption.
+- A PIN is a casual lock for the usual game controls on a shared device, not encryption or strong security. Backups are editable plaintext: anyone holding a backup file or Save Code can read or edit it and remove its PIN prompt. Keep backups private. Export does not preserve authenticated PIN protection. Importing into an existing profile still requires that destination's own current PIN and retains its independent policy.
 
 ## For reviewers
 

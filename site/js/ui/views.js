@@ -410,6 +410,7 @@ export function settingsView(ctx) {
     h('p', { class: 'small muted' }, 'A PIN is a casual lock for this game on a shared device. It is not encryption or strong security.')));
   wrap.append(h('section', { class: 'card stack', 'aria-label': 'Backups' }, h('h2', {}, 'Backups'),
     h('p', {}, 'Your progress lives only in this browser. Download a backup file to keep it safe, move it to another device, or restore it after browser data is cleared.'),
+    h('p', { class: 'small' }, 'Backups are not encrypted. Anyone with a backup file or Save Code can read or edit it and remove its PIN prompt. Keep backups private.'),
     h('div', { class: 'row' },
       makeButton(ctx, 'Download save backup', () => ctx.downloadBackup(), { cls: 'primary', key: 'backup-download', always: true }),
       makeButton(ctx, 'Share backup', () => ctx.shareBackup(), { key: 'backup-share', always: true }),

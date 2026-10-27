@@ -13,8 +13,9 @@ import {
 
 export const MESSAGES = {
   notSaving: "Progress isn't being saved in this browser. You can keep playing and export a backup.",
-  originalPin: 'Enter the original PIN to open this backup.',
-  forgotPin: "Without the PIN, this protected progress can't be restored through the game. You can start a new profile.",
+  originalPin: 'Enter the PIN recorded in this backup.',
+  backupPrivacy: 'Backups are not encrypted. Anyone with a backup file or Save Code can read or edit it and remove its PIN prompt. Keep backups private.',
+  forgotPin: 'The usual game controls need the recorded PIN. You can start a new profile if you forget it. A PIN is only a casual lock: it does not protect exported files from someone who can read or edit them.',
   readOnly: 'This profile is open in another tab. This tab is read-only.',
   saveFailed: "Your latest progress couldn't be saved here. It's safe in this tab for now. Export a backup to keep it.",
   blocked: 'Saving has stopped to protect your progress. Export a backup to keep it.',
@@ -526,7 +527,8 @@ export class GameSession {
     return { ok: true, candidate: { state: r.state, digest: r.digest, protected: r.state.security.kind === 'pin', unlocked: r.state.security.kind !== 'pin' } };
   }
 
-  // Step 2: a protected source needs its original PIN before any preview.
+  // Step 2: honor the PIN prompt in an unchanged backup. SKSAVE1 is editable,
+  // unauthenticated plaintext; this is convenience, not portable authorization.
   async unlockCandidate(candidate, pin) {
     if (!candidate.protected) return { ok: true };
     try {

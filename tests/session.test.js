@@ -110,6 +110,21 @@ test('a valid current save marked policy-required does not recreate deleted poli
   assert.equal(readSecurityPolicy(deps.storage, id).status, 'missing'); t.close();
 });
 
+test('editable plaintext backup metadata never authorizes replacing a protected destination', async () => {
+  const { make } = env();
+  const s = make(); await s.newProfile(); await s.setPin(s.gesture(), '2468');
+  const prior = structuredClone(s.state), policy = structuredClone(s.state.security);
+  // SKSAVE1 deliberately permits user-edited plaintext. Its PIN field is not authentication.
+  const edited = s.prepareImport(encodeSave({ ...structuredClone(s.state), security: { kind: 'none' } })).candidate;
+  assert.equal(edited.unlocked, true);
+  const confirmation = s.confirmToken(edited, 'current');
+  assert.equal((await s.commitImport(confirmation, edited, { currentPin: '0000' })).ok, false);
+  assert.deepEqual(s.state, prior);
+  assert.equal((await s.commitImport(confirmation, edited, { currentPin: '2468' })).ok, true);
+  assert.deepEqual(s.state.security, policy);
+  s.close();
+});
+
 test('a delayed correct PIN cannot unlock a different profile or a replaced view', async () => {
   for (const change of ['profile', 'view', 'closed']) {
     const { make } = env();
@@ -395,15 +410,15 @@ async function protectedCode(pin) {
   return { code: src.exportSaveCode().code, src };
 }
 
-test('import: protected source needs its original PIN before any preview', async () => {
+test('import: unchanged backup honors its recorded casual PIN prompt', async () => {
   const { code } = await protectedCode('2468');
   const { make } = env();
   const s = make();
   await s.newProfile();
   const p = s.prepareImport(code);
   assert.equal(p.ok, true);
-  assert.equal(s.preview(p.candidate).error, 'Enter the original PIN to open this backup.');
-  assert.equal((await s.unlockCandidate(p.candidate, '1111')).error, 'Enter the original PIN to open this backup.');
+  assert.equal(s.preview(p.candidate).error, 'Enter the PIN recorded in this backup.');
+  assert.equal((await s.unlockCandidate(p.candidate, '1111')).error, 'Enter the PIN recorded in this backup.');
   assert.equal((await s.commitImport(s.confirmToken(p.candidate, 'current'), p.candidate)).ok, false);
   assert.equal((await s.unlockCandidate(p.candidate, '2468')).ok, true);
   assert.equal(s.preview(p.candidate).summary.lots, 1);

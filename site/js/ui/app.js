@@ -393,7 +393,7 @@ function showCheckedImport(p) {
   const [lab, input] = pinInput('import-pin', MESSAGES.originalPin);
   const err = h('p', { class: 'small', role: 'alert' });
   openDialog({
-    title: 'Protected backup', body: h('div', {}, lab, input, err, h('p', { class: 'small muted' }, MESSAGES.forgotPin)),
+    title: 'Backup with a PIN prompt', body: h('div', {}, lab, input, err, h('p', { class: 'small muted' }, MESSAGES.backupPrivacy), h('p', { class: 'small muted' }, MESSAGES.forgotPin)),
     actions: [{ label: 'Open backup', primary: true, onClick: async () => {
       const r = await session.unlockCandidate(cand, input.value);
       if (!r.ok) { err.textContent = r.error; input.value = ''; input.focus(); return true; }
@@ -413,7 +413,8 @@ function previewImport(cand) {
   const confirmCur = canReplace ? session.confirmToken(cand, 'current') : null;
   const err = h('p', { class: 'small', role: 'alert' });
   const body = h('div', { class: 'stack' },
-    h('p', {}, `This backup is at morning ${sum.morning}, with ${sum.requestsDone} of 5 requests finished, ${sum.libraryPages} of 9 Library pages, ${sum.plants} growing plants and ${sum.lots} seed lots.${sum.protected ? ' It is PIN-protected.' : ''}`),
+    h('p', {}, `This backup is at morning ${sum.morning}, with ${sum.requestsDone} of 5 requests finished, ${sum.libraryPages} of 9 Library pages, ${sum.plants} growing plants and ${sum.lots} seed lots.${sum.protected ? ' It includes a casual PIN prompt.' : ''}`),
+    h('p', { class: 'small' }, MESSAGES.backupPrivacy),
     h('p', { class: 'small' }, 'Restoring replaces a whole game; it never merges two gardens.'), err);
   let curPin = null;
   if (canReplace && s.security.kind === 'pin') {
@@ -452,7 +453,7 @@ ctx.pinSetup = () => {
   const err = h('p', { class: 'small', role: 'alert' });
   openDialog({
     title: has ? 'Change PIN' : 'Set a PIN',
-    body: h('div', {}, h('p', { class: 'small' }, 'A PIN is a casual lock for shared devices, not encryption. If you forget it, protected progress cannot be opened through the game.'), cur, l1, p1, l2, p2, err),
+    body: h('div', {}, h('p', { class: 'small' }, 'A PIN is a casual lock for the usual game controls on this device, not encryption or strong security.'), h('p', { class: 'small' }, MESSAGES.backupPrivacy), cur, l1, p1, l2, p2, err),
     actions: [{ label: 'Save PIN', primary: true, onClick: async () => {
       if (p1.value !== p2.value) { err.textContent = "The two PINs don't match."; return true; }
       const r = await session.setPin(token, p1.value, has ? cur[1].value : undefined);

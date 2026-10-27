@@ -303,7 +303,7 @@ await check('damaged save: set aside and recovered from an earlier copy through 
   await ctx.close();
 });
 
-await check('PIN: set, reload to the PIN gate, wrong then right; protected backup asks the original PIN', async () => {
+await check('PIN: set, reload to the PIN gate, wrong then right; unchanged backup asks its recorded PIN', async () => {
   const ctx = await context();
   const page = await openPage(ctx, srv.url);
   await newProfile(page);
@@ -333,10 +333,10 @@ await check('PIN: set, reload to the PIN gate, wrong then right; protected backu
   await restoreFile(p2, file);
   await p2.locator('#import-pin').fill('0000');
   await btn(p2, 'Open backup').click();
-  await p2.getByRole('alert').getByText('Enter the original PIN to open this backup.').waitFor();
+  await p2.getByRole('alert').getByText('Enter the PIN recorded in this backup.').waitFor();
   await p2.locator('#import-pin').fill('2468');
   await btn(p2, 'Open backup').click();
-  await p2.getByRole('dialog').getByText(/PIN-protected/).waitFor();
+  await p2.getByRole('dialog').getByText(/casual PIN prompt/).waitFor();
   await btn(p2, 'Restore as a new profile').click();
   await p2.getByRole('navigation', { name: 'Sections' }).waitFor();
   assert.equal((await state(p2)).security.kind, 'pin', 'new profile inherits protection');
