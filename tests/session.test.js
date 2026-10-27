@@ -6,6 +6,7 @@ import { GameSession, MESSAGES } from '../site/js/runtime/session.js';
 import { readSlotAt, slotKey, readIndex } from '../site/js/save/storage.js';
 import { encodeSave } from '../site/js/save/savecode.js';
 import { Game } from './helpers.js';
+import { readSecurityPolicy } from '../site/js/save/security-policy.js';
 
 let seedCounter = 1;
 function env(overrides = {}) {
@@ -19,6 +20,95 @@ function env(overrides = {}) {
 }
 const act = (s, type, args = {}) => s.dispatch(s.gesture(), { type, ...args });
 const tick = () => new Promise(r => setTimeout(r, 0));
+
+test('new PIN revokes an open read-only tab with and without channel delivery', async () => {
+  for (const channels of [fakeChannels(), null]) {
+    const { make } = env({ channels });
+    const owner = make(); await owner.newProfile();
+    const peer = make(); await peer.openProfile(owner.profileId);
+    assert.equal(peer.exportSaveCode().ok, true);
+    assert.equal((await owner.setPin(owner.gesture(), '2468')).ok, true);
+    await tick();
+    assert.equal(peer.exportSaveCode().ok, false);
+    assert.equal(peer.locked, true);
+    assert.equal((await peer.unlock('0000')).ok, false);
+    assert.equal((await peer.unlock('2468')).ok, true);
+    assert.equal(peer.exportSaveCode().ok, true);
+    assert.equal(peer.prepareImport(peer.exportSaveCode().code).candidate.protected, true);
+    assert.equal((await owner.setPin(owner.gesture(), '1357', '2468')).ok, true);
+    assert.equal(peer.exportSaveCode().ok, false);
+    assert.equal((await peer.unlock('2468')).ok, false);
+    assert.equal((await peer.unlock('1357')).ok, true);
+    owner.close(); peer.close();
+  }
+});
+
+test('PIN policy remains committed when the progress write fails', async () => {
+  const { deps, make } = env();
+  const s = make(); await s.newProfile(); const id = s.profileId;
+  deps.storage.failSet = k => k === slotKey(id, 'current');
+  assert.equal((await s.setPin(s.gesture(), '2468')).ok, true);
+  assert.equal(readSlotAt(deps.storage, id, 'current').state.security.kind, 'none');
+  assert.equal(readSecurityPolicy(deps.storage, id).security.kind, 'pin');
+  const peer = make(); assert.equal((await peer.openProfile(id)).ok, true);
+  assert.equal(peer.locked, true); assert.equal(peer.exportSaveCode().ok, false);
+  deps.storage.failSet = null; s.close(); peer.close();
+});
+
+test('partial policy writes block all access and never report a successful PIN change', async () => {
+  const { deps, make } = env();
+  const s = make(); await s.newProfile(); const id = s.profileId;
+  const peer = make(); await peer.openProfile(id);
+  deps.storage.failSet = k => k === slotKey(id, 'security-b');
+  assert.equal((await s.setPin(s.gesture(), '2468')).ok, false);
+  assert.equal(readSecurityPolicy(deps.storage, id).status, 'blocked');
+  assert.equal(s.exportSaveCode().ok, false); assert.equal(peer.exportSaveCode().ok, false);
+  assert.equal((await peer.unlock('2468')).ok, false);
+  deps.storage.failSet = null; s.close(); peer.close();
+});
+
+test('recovery of pre-PIN history requires and preserves the latest PIN', async () => {
+  const { deps, make } = env();
+  const s = make(); await s.newProfile(); const id = s.profileId;
+  act(s, 'skipTutorial'); s.flush();
+  assert.equal(readSlotAt(deps.storage, id, 'previous').state.security.kind, 'none');
+  await s.setPin(s.gesture(), '2468');
+  s.close();
+  deps.storage.setItem(slotKey(id, 'current'), 'damaged synthetic save');
+  const t = make();
+  assert.equal((await t.openProfile(id)).protected, true);
+  assert.equal((await t.recover(id, 'previous')).ok, false);
+  assert.equal((await t.recover(id, 'previous', '0000')).ok, false);
+  assert.equal(deps.storage.getItem(slotKey(id, 'current')), 'damaged synthetic save');
+  assert.equal((await t.recover(id, 'previous', '2468')).ok, true);
+  assert.equal(t.state.security.kind, 'pin'); assert.equal(t.locked, true);
+  assert.equal(t.exportSaveCode().ok, false);
+  assert.equal((await t.unlock('2468')).ok, true);
+  assert.equal(readSlotAt(deps.storage, id, 'current').state.security.kind, 'pin');
+  t.close();
+});
+
+test('missing or corrupt durable policy cannot be replaced by old recovery snapshots', async () => {
+  for (const damage of ['missing', 'corrupt', 'mismatch']) {
+    const { deps, make } = env(); const s = make(); await s.newProfile(); const id = s.profileId;
+    act(s, 'skipTutorial'); s.flush(); await s.setPin(s.gesture(), '2468'); s.close();
+    deps.storage.setItem(slotKey(id, 'current'), 'broken');
+    if (damage === 'missing') { deps.storage.removeItem(slotKey(id, 'security-a')); deps.storage.removeItem(slotKey(id, 'security-b')); }
+    else deps.storage.setItem(slotKey(id, 'security-a'), damage === 'corrupt' ? 'broken' : '{}');
+    const t = make();
+    assert.equal((await t.recover(id, 'previous', '2468')).ok, false);
+    assert.equal(deps.storage.getItem(slotKey(id, 'current')), 'broken');
+    assert.equal((await t.openProfile(id)).ok, false); t.close();
+  }
+});
+
+test('a valid current save marked policy-required does not recreate deleted policy', async () => {
+  const { deps, make } = env(); const s = make(); await s.newProfile(); const id = s.profileId;
+  await s.setPin(s.gesture(), '2468'); s.close();
+  deps.storage.removeItem(slotKey(id, 'security-a')); deps.storage.removeItem(slotKey(id, 'security-b'));
+  const t = make(); assert.equal((await t.openProfile(id)).ok, false);
+  assert.equal(readSecurityPolicy(deps.storage, id).status, 'missing'); t.close();
+});
 
 test('a delayed correct PIN cannot unlock a different profile or a replaced view', async () => {
   for (const change of ['profile', 'view', 'closed']) {
@@ -177,14 +267,17 @@ test('uncertain writes stay pending and block activation until reconciled', asyn
   const firstId = s.profileId;
   act(s, 'skipTutorial');
   const orig = deps.storage.setItem.bind(deps.storage);
-  deps.storage.setItem = (k, v) => { orig(k, v); if (k.endsWith(':current')) deps.storage.failGet = true; };
+  const originalGet = deps.storage.getItem.bind(deps.storage);
+  let currentUnreadable = false;
+  deps.storage.getItem = k => { if (currentUnreadable && k.endsWith(':current')) throw new Error('Current read unavailable'); return originalGet(k); };
+  deps.storage.setItem = (k, v) => { orig(k, v); if (k.endsWith(':current')) currentUnreadable = true; };
   assert.equal(s.flush().status, 'uncertain', 'write returned but could not be read back');
   deps.storage.setItem = orig;
   assert.equal(s.writeStatus, 'uncertain');
   act(s, 'takeStarter', { crop: 1, line: 'dominant' });
   assert.equal(s.flush().status, 'uncertain', 'no second write while one is unresolved');
   assert.equal((await s.newProfile()).ok, false, 'no activation that would obscure the outcome');
-  deps.storage.failGet = false;
+  currentUnreadable = false;
   assert.equal(s.reconcile().status, 'verified', 'the write had landed');
   assert.equal(s.dirty, true, 'the later change is still unsaved');
   assert.equal(s.flush().status, 'verified');

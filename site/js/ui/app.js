@@ -1,5 +1,6 @@
 // Seedkeepers app shell: screens, actions, dialogs, backups, offline and updates.
 import { GameSession, MESSAGES } from '../runtime/session.js';
+import { startImportJob } from '../runtime/import-job.js';
 import { getPlant, lotSize, tutorialActive, LINES } from '../core/engine.js';
 import { CROP_NAME } from '../core/model.js';
 import { MAX_RAW_CODE_CHARS } from '../save/savecode.js';
@@ -350,7 +351,7 @@ ctx.restoreFromFile = () => {
     input.remove();
     if (!f) return;
     if (f.size > 9 * 1024 * 1024) { toast('That file is too large to be a Seedkeepers backup. Nothing was changed.', 'error'); return; }
-    try { startImport(await f.text()); }
+    try { startImport(f); }
     catch { toast('This backup file could not be read. Nothing was changed.', 'error'); }
   });
   document.body.append(input);
@@ -366,13 +367,28 @@ function pinInput(id, label) {
   return [h('label', { for: id }, label), h('input', { type: 'password', id, inputmode: 'numeric', maxlength: '4', autocomplete: 'off', pattern: '[0-9]*' })];
 }
 
-function startImport(text) {
-  const p = session.prepareImport(text);
+let activeImport = null;
+async function startImport(text) {
+  activeImport?.cancel();
+  const activation = session.activation;
+  const job = startImportJob(text);
+  activeImport = job;
+  const dlg = openDialog({ title: 'Checking backup', body: h('p', { role: 'status' }, 'Checking your backup in the background. You can cancel without changing your garden.'), actions: [{ label: 'Cancel checking', onClick: () => job.cancel() }], onClose: () => job.cancel() });
+  const result = await job.promise;
+  if (activeImport !== job) return;
+  activeImport = null;
+  dlg.close();
+  if (result.cancelled || activation !== session.activation) return;
+  // Let the closed dialog finish its lifecycle before opening the next one.
+  setTimeout(() => showCheckedImport(result), 0);
+}
+
+function showCheckedImport(p) {
   if (!p.ok) {
     openDialog({ title: "This backup can't be used", body: h('div', {}, h('p', {}, p.error), h('p', {}, 'Nothing was changed.')) });
     return;
   }
-  const cand = p.candidate;
+  const cand = { state: p.state, digest: p.digest, protected: p.state.security.kind === 'pin', unlocked: p.state.security.kind !== 'pin' };
   if (!cand.protected) { previewImport(cand); return; }
   const [lab, input] = pinInput('import-pin', MESSAGES.originalPin);
   const err = h('p', { class: 'small', role: 'alert' });
@@ -538,6 +554,7 @@ function applySettings() {
 }
 
 function render() {
+  session.refreshSecurity({ notify: false });
   const app = document.getElementById('app');
   const focusKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
   clear(app);
@@ -627,7 +644,9 @@ async function openProfile(id) {
   if (r.ok) { ui.view = 'garden'; ui.plot = null; render(); if (r.mode === 'readonly') toast(MESSAGES.readOnly); return; }
   if (r.code === 'needs-recovery') {
     const body = h('div', { class: 'stack' }, h('p', {}, r.error), h('p', {}, 'The damaged copy will be set aside, not deleted.'));
-    const actions = (r.options || []).map(o => ({ label: `Restore the ${o.source === 'previous' ? 'earlier' : 'opening'} copy (morning ${o.morning}, saved ${new Date(o.savedAtMs).toLocaleString()})`, onClick: async () => { const x = await session.recover(id, o.source); if (!x.ok) toast(x.error, 'error'); render(); } }));
+    const pin = r.protected ? pinInput('recovery-pin', 'Enter this profile\'s current PIN to recover it') : [];
+    body.append(...pin);
+    const actions = (r.options || []).map(o => ({ label: `Restore the ${o.source === 'previous' ? 'earlier' : 'opening'} copy (morning ${o.morning}, saved ${new Date(o.savedAtMs).toLocaleString()})`, onClick: async () => { const x = await session.recover(id, o.source, pin[1]?.value); if (!x.ok) { toast(x.error, 'error'); return true; } render(); } }));
     if (!actions.length) body.append(h('p', {}, 'No readable backup copy was found in this browser. If you downloaded a backup file, restore it from the profiles screen.'));
     openDialog({ title: 'Recover this profile', body, actions });
     return;
@@ -708,12 +727,13 @@ ctx.applyUpdate = () => {
 // ------------------------------------------------------------------ lifecycle
 
 if (window.self === window.top) {
-session.onChange(kind => { if (kind === 'authority' || kind === 'save') { if (!dialogOpen() || kind === 'authority') render(); } });
+session.onChange(kind => { if (kind === 'authority' || kind === 'save') { if (kind === 'authority' && session.locked) { activeImport?.cancel(); document.getElementById('dlg')?.close(); } if (!dialogOpen() || kind === 'authority') render(); } });
+window.addEventListener('storage', ev => { if (ev.key === null || ev.key?.startsWith(`seedkeepers:${session.profileId}:security-`)) session.refreshSecurity(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { session.pageHide(); sound.suspend(); }
   else { ui.lastActive = Date.now(); sound.wake(); render(); }
 });
-window.addEventListener('pagehide', () => session.pageHide());
+window.addEventListener('pagehide', () => { activeImport?.cancel(); session.pageHide(); });
 window.addEventListener('pointerdown', () => sound.wake(), { once: false, passive: true });
 window.addEventListener('keydown', () => sound.wake(), { passive: true });
 

@@ -13,7 +13,12 @@ export const MAX_CODE_CHARS = 8733539;
 // Allow bounded outer whitespace while refusing oversized input before trim/decoding.
 export const MAX_RAW_CODE_CHARS = MAX_CODE_CHARS + 1024;
 
-const fieldsCanonical = canonicalize(FIELDS);
+function matchingFields(fields) {
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return false;
+  const keys = Object.keys(fields), expected = Object.keys(FIELDS);
+  return keys.length === expected.length && expected.every(k => Array.isArray(fields[k])
+    && fields[k].length === FIELDS[k].length && FIELDS[k].every((v, i) => fields[k][i] === v));
+}
 
 // Builds the envelope object for a valid state.
 export function makeEnvelope(state) {
@@ -38,12 +43,13 @@ export function readEnvelope(env) {
   exactKeys(env, ['format', 'schemaVersion', 'payload', 'sha256'], 'Save');
   if (typeof env.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(env.sha256)) throw new FormatError('bad-checksum', 'The save checksum is malformed.');
   const { format, schemaVersion, payload } = env;
-  if (digestOf({ format, schemaVersion, payload }) !== env.sha256) throw new FormatError('bad-checksum', 'The save does not match its checksum.');
   exactKeys(payload, ['layout', 'fields', 'data'], 'Save payload');
   if (payload.layout !== LAYOUT) throw new FormatError('unknown-version', 'This save uses an unknown layout.');
-  if (canonicalize(payload.fields) !== fieldsCanonical) throw new FormatError('bad-fields', 'The save field dictionary does not match.');
+  if (!matchingFields(payload.fields)) throw new FormatError('bad-fields', 'The save field dictionary does not match.');
   const state = unpackState(payload.data);
   validateState(state);
+  // Only an exact, bounded and valid payload is worth serializing for its digest.
+  if (digestOf({ format, schemaVersion, payload }) !== env.sha256) throw new FormatError('bad-checksum', 'The save does not match its checksum.');
   return state;
 }
 
