@@ -1,0 +1,61 @@
+# Seedkeepers v0.1.0: test report (SKv42)
+
+Run date: 2026-10-27, in a Linux cloud container. Each category below is kept separate.
+
+## 1. Automated tests against the actual implementation (executed)
+
+| Suite | Command | Result |
+|---|---|---|
+| Node unit and integration tests | `npm test` | **123 of 123 pass** |
+| Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **5 of 5 pass** |
+| Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **18 of 18 pass** |
+
+All browser runs used **headless desktop Chromium** through Playwright. That's the only browser engine installed here. WebKit (the Safari engine) and Firefox weren't available, so they weren't run.
+
+What the 123 Node tests cover:
+
+- **Simulation:** the rules of all three crops; the guided example; skipping the guide; the five requests and nine Library pages.
+- **Full games:** eight complete games played start to finish by a scripted player, with rules checked after every action.
+- **Saves:** Save Code round trips; 17 kinds of tampered save; strict parser failures; the nine Seed Code vectors; PIN gates; storage, recovery and tab-lock behavior using test doubles.
+- **Interface text:** displayed text never depends on hidden genotypes or actual fathers.
+- **Packaging:** the offline file list matches the site, paths are relative, and there are no external or tracking calls.
+
+What the 18 end-to-end browser checks did through the real interface:
+
+- **Guide:** played the guide by clicking. The reveal showed 11, 13 and 9 wrinkled kernels (33 of 144, 22.92%), "It was hiding!", and the Teosinte draft card. Requests 1 and 3 were completed by donating.
+- **Skip path:** starter packets, planting, Water all, Next morning, Harvest all ready.
+- **Backup and restore:** downloaded a backup file, started a fresh browser profile (cleared data), restored from the file, and reloaded. The restored state was identical to the original.
+- **Bad imports:** garbage files, tampered files and bad pasted codes were refused, and nothing was created.
+- **Later game:** from restored mid-game saves, answered Lupe's request (a wrong answer was refused, then the right one accepted) and completed Squash surprise. A finished save showed all 9 Library pages and the 3 draft story cards.
+- **Damaged save:** set aside under `:broken` and recovered from the earlier copy.
+- **PIN:** after a reload the PIN gate appeared, a wrong PIN was refused and the right one accepted. A protected backup asked for its original PIN, and the restored profile kept its protection.
+- **Failing storage:** with storage refusing writes, progress stayed in memory, the failure notice and backup button appeared, and saving recovered afterwards. With no storage at all, the game ran unsaved and backups still downloaded.
+- **Tabs and stale actions:** a second tab was read-only until "Use this tab instead". An action from a dialog that had gone stale was refused, and nothing changed.
+- **Keyboard:** arrow keys move between plots; Escape closes a dialog and focus returns to where it was.
+- **Accessibility basics:** every button has a name, images are labeled or hidden, inputs are labeled, buttons are at least 44px, and the garden list view works.
+- **Phone width:** at 375px wide and 200% text there's no horizontal scrolling. Reduced motion and color patterns toggle. Taps work (with touch emulation).
+- **Offline and subfolder:** hosted under `/games/seedkeepers/`, the service worker scope was that folder only, "Available offline" appeared after full caching, and the game reopened offline with progress intact.
+- **Updates:** an update waited for the player, installed only after "Update now", and progress saved first.
+
+## 2. Emulation only (executed, but not a real-device result)
+
+- Phone-sized viewport with touch emulation in Chromium. This is **not** iPhone Safari, iPad or Android Chrome.
+
+## 3. Reference calculations (spec numbers, not tests of the game)
+
+Earlier, a separate script recomputed the SKv40 reference values (RNG outputs, the guided counts and states, Seed Code vectors, the PIN verifier, size bounds). These are now also asserted inside the real-code tests above. The SKv40 113,975-byte historical save fixture and its two SHA-256 values were **not** reproduced, because the fixture data wasn't supplied. A full 120-lot shelf from real play encoded to a 57,104-character Save Code. That is our own measurement, not the reference fixture.
+
+## 4. Not tested (needs real devices or people)
+
+- iPhone Safari and Home Screen install, iPad, Android Chrome, Windows Chrome/Edge on real hardware, and any WebKit engine.
+- VoiceOver, TalkBack and NVDA with a real screen reader. Only the structure and announcements were checked automatically.
+- How the read-aloud voice sounds (Web Speech output), audio recovery after phone calls or interruptions, and how the music sounds.
+- Sharing a large backup through the iOS share sheet, and how each device handles downloads.
+- Real Web Locks behavior across Safari tabs, and real storage-quota exhaustion.
+- **Playtesting:** whether a new player makes a cross, understands one result and chooses another experiment within about ten minutes, and whether it is enjoyable.
+
+## 5. Release holds kept in place
+
+- Story cards are marked "Draft story card: review required".
+- Ellie's scenes need informed Diné review before public release.
+- Nothing has been published, and no external service is used.

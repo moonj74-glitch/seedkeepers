@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Seedkeepers browser harness</title>
+<script type="module">
+  import { GameSession } from '../../site/js/runtime/session.js';
+  import { deriveVerifier } from '../../site/js/save/pin.js';
+  import { b64urlEncode } from '../../site/js/save/canonical.js';
+  const make = () => new GameSession({
+    storage: window.localStorage, locks: navigator.locks || null,
+    channels: name => new BroadcastChannel(name), randomBytes: n => crypto.getRandomValues(new Uint8Array(n)),
+  });
+  window.SK = {
+    make,
+    act: (s, type, args = {}) => s.dispatch(s.gesture(), { type, ...args }),
+    fixture: async () => b64urlEncode(await deriveVerifier('0427', Uint8Array.from({ length: 16 }, (_, i) => i))),
+  };
+  window.ready = true;
+</script>
