@@ -28,7 +28,7 @@ What the 18 end-to-end browser checks did through the real interface:
 - **Bad imports:** garbage files, tampered files and bad pasted codes were refused, and nothing was created.
 - **Later game:** from restored mid-game saves, answered Lupe's request (a wrong answer was refused, then the right one accepted) and completed Squash surprise. A finished save showed all 9 Library pages and the 3 draft story cards.
 - **Damaged save:** set aside under `:broken` and recovered from the earlier copy.
-- **PIN:** after a reload the PIN gate appeared, a wrong PIN was refused and the right one accepted. A protected backup asked for its original PIN, and the restored profile kept its protection.
+- **PIN:** after a reload the PIN gate appeared, a wrong PIN was refused and the right one accepted. An unchanged backup asked for its recorded PIN, and the restored profile kept its casual PIN prompt. This tests the normal interface, not tamper-resistant protection of editable backup files.
 - **Failing storage:** with storage refusing writes, progress stayed in memory, the failure notice and backup button appeared, and saving recovered afterwards. With no storage at all, the game ran unsaved and backups still downloaded.
 - **Tabs and stale actions:** a second tab was read-only until "Use this tab instead". An action from a dialog that had gone stale was refused, and nothing changed.
 - **Keyboard:** arrow keys move between plots; Escape closes a dialog and focus returns to where it was.
