@@ -1,0 +1,45 @@
+# Seedkeepers: implementation decisions
+
+These are the places where SKv40 left room and the code had to choose. Each one is open to review.
+
+1. **Harvest is the reveal.** Corn kernel looks are observed when a dry ear is harvested, and the observation updates knowledge and evidence right then. `Lot.revealed` only tracks whether the player has acknowledged the new lot in the interface.
+2. **Guided results and the Library.** Wrinkled kernels from the guided F2 can earn the corn *recessive observation* page, because it is a real observation. They never count toward *carrier* or *strong evidence* pages. Skipping the guide grants no pages.
+3. **Donations need harvested kernels.** Requests 1 and 3 accept only corn lots with origin `bred`. Starter packets do not count.
+4. **Mystery jars are unlimited** for each unlocked crop. Each jar uses one bounded draw per seed (`draw(3)`: 0 means homozygous dominant, 1 or 2 means carrier) from the ordinary RNG. Corn jars show smooth kernels. Bean and squash jar seeds show nothing.
+5. **Hand pollination.** Corn uses collected pollen, which lasts that morning only and can come from bagged or unbagged tassels. Beans and squash take a named donor directly. Bean hand crosses need a different plant, because selfing happens automatically at age 3.
+6. **Squash donors.** Any living squash at age 3 or older has open male flowers until it is removed or harvested, the same as corn tassels.
+7. **Request attempts (Ellie, Lupe).** The first qualifying self or test cross started while the request is open is recorded. An eligible attempt in progress is never replaced. An ineligible attempt (the parent was already Known) is recorded so the interface can explain why, and the next cross replaces it.
+8. **What counts as accurate.** The answer is judged on the attempt's own observations: *carrier* if any recessive offspring appeared; otherwise *strong* if that attempt alone gives a likelihood strictly below 1/2000; otherwise *inconclusive*.
+9. **Odds after offspring evidence.** If offspring evidence narrows a plant that already had origin odds to one genotype, those odds become that certainty. Plants without origin odds (starters, jars, gifts) keep none. This was tightened in phase 2, after the validator caught jar plants being given odds. If the narrowed set still has more than one genotype and the old odds no longer fit it, the odds are cleared. No Bayesian update is introduced.
+10. **Library snapshots.** For corn, a recessive-observation page records the mother whose ear showed wrinkled kernels. For beans and squash, it records the observed offspring plant.
+11. **Removing a plant drops its collected pollen** for that morning.
+12. **History retention** keeps: living plants; the parents and possible fathers of living plants, pending pollinations and nonempty lots; and those records' own parents. Pending-pollination donors aren't in SKv40's 14,199 formula, so in theory an extreme state could press against that ceiling. If it ever would, the action is refused ("history-full") and nothing changes. No playthrough has come close: at most 42 records were retained.
+13. **Gifts** can be accepted for a locked crop but can't be planted until that crop unlocks.
+14. **The guided Sweet and Field plants** get their own seed batches with no shelf lot.
+15. **Prediction feedback** is checked at harvest for corn only. Bean and squash predictions are confirmed later, when the offspring grow.
+
+## Phase 2: saves, codes, PIN, profiles
+
+16. **Field dictionary.** `payload.fields` maps every record name, including `Group`, to its ordered field names. The security union is unpacked using the `kind` value in the first slot of its row.
+17. **Canonical JSON.** Keys are sorted in UTF-16 code-unit order. Any whitespace makes the data noncanonical, so it is rejected.
+18. **Strict import validation.** Besides shapes and ranges, the validator also requires: the goal matches progress; plant history exactly matches the retention policy; request, story, unlock and mulch states match what play could produce; knowledge never contradicts a plant's real genotype. A hand-edited save that breaks any of these is rejected whole. Nothing is repaired or pruned.
+19. **Seed Code prefix.** It must be exactly uppercase `SK1-`. The body accepts lowercase, the O/I/L aliases, spaces and hyphens.
+20. **Previous copy.** The first previous copy is made on the second save, then replaced at most once per ten active minutes.
+21. **Damaged saves.** The `:broken` slot keeps the most recent damaged current copy. A later damaged copy replaces it.
+22. **Import into an existing profile** replaces the whole simulation, keeps that profile's own PIN setting, and leaves its session snapshot alone. Its local revision continues from the profile's own counter.
+23. **Takeover.** The owner tab saves, verifies and releases. The waiting tab then waits up to 3 seconds for the lock and reloads from storage.
+24. **Unsaved mode.** Without Web Locks, or without working localStorage, the game runs unsaved, shows the "not being saved" line, and keeps export available.
+25. **Uncertain writes.** If storage can't be read back, the write stays pending and blocks other writes and profile switches. If the stored copy is unreadable when checked, saving stops. Export stays available.
+26. **Full Save Codes include the plaintext-free PIN verifier**, so an unlocked protected profile can export without losing its protection.
+
+## Phase 3: the playable interface
+
+27. **Teosinte story card** opens as a dialog when the guided reveal finishes, or right after the guide is skipped.
+28. **Tokens and refused actions.** A refused action changes nothing, so its token stays usable. A dialog can then retry with a corrected choice. Any successful action retires every older token, so a stale dialog can never apply.
+29. **Active play time** builds up only from player actions, at most one minute per gap. Time while the tab is hidden doesn't count. It drives only the ten-minute backup rotation.
+30. **Launch.** When exactly one profile exists, it opens automatically (behind the PIN gate if it has a PIN).
+31. **Backup files** are plain `.txt` files containing the Save Code. Restoring always replaces a whole game and never merges two gardens.
+32. **Updates** never install on their own. "Update now" is refused while collected pollen is waiting to be used (mid-cross) or while saving isn't confirmed. In unsaved mode, it first offers a backup download.
+33. **Assets.** Art is original inline SVG. Sounds are synthesized in the browser, so there are no audio files. Text uses the device's system fonts, so there are no font files.
+34. **Characters.** Lupe and Ellie are simple original portraits. Their lines are about seeds, genetics and the requests only. No cultural, ceremonial or biographical details were invented. Community review is still pending.
+35. **Hidden truth stays hidden.** Plant art shows a trait only once it is observed. Seed-lot and plot text never reads hidden genotypes or actual fathers, and a test enforces this.

@@ -1,2 +1,33 @@
-# seedkeepers
-Seedkeepers browser game: private source and tests.
+# Seedkeepers (unreleased test candidate)
+
+An offline plant-genetics garden game: corn, beans and squash, built to the SKv40 specification.
+
+## Status
+
+- **Phase 1 (done):** the simulation core in `site/js/core/`, with automated tests in `tests/`.
+- **Phase 2 (done):** save format, Save Codes, Seed Codes, PIN, profiles, recovery and tab locking (`site/js/save/`, `site/js/runtime/`).
+- **Phase 3 (done):** the playable interface, original art, synthesized audio, accessibility, backups and restore, offline caching, deferred updates and packaging (`site/index.html`, `site/js/ui/`, `site/sw.js`).
+
+See `OPENING.md` to run it, and `docs/TEST-REPORT.md` for what has and hasn't been tested.
+
+## Layout
+
+- `site/js/core/rng.js`: xorshift32-v1 and unbiased bounded draws.
+- `site/js/core/model.js`: constants, inheritance, odds, knowledge and strong-evidence math.
+- `site/js/core/state.js`: new-game state, following the SKv40 save field set.
+- `site/js/core/engine.js`: every action, morning resolution, pollination, harvest, knowledge, requests, Library, tutorial and history retention.
+- `tests/`: Node built-in test runner. `helpers.js` includes an invariant checker.
+- `site/js/save/`: SHA-256, canonical JSON, schema and packing, validation, Save Codes, Seed Codes, PIN and local storage.
+- `site/js/runtime/session.js`: revisions, gesture tokens, verified saves, Web Locks, takeover, PIN gates and import flow.
+- `site/js/ui/`: interface (app shell, views, text, art, audio, DOM helpers).
+- `scripts/`: `build.mjs` regenerates `site/sw.js` from `sw-template.js`; `--icons` re-renders the PNG icons.
+- `tests/browser/`: real-browser checks (Chromium through Playwright): `npm run test:browser`.
+- `docs/DECISIONS.md`: choices made where the spec left room.
+
+## Running the tests
+
+Requires Node 18 or newer. No dependencies.
+
+```
+npm test
+```

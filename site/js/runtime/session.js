@@ -1,0 +1,549 @@
+// Runtime session (SKv40 sections 10-12): revisions, gesture tokens, verified saves, tab
+// ownership through Web Locks, PIN gates, Save Code import and Seed Codes.
+import { applyAction } from '../core/engine.js';
+import { newState, hex32 } from '../core/state.js';
+import { encodeSave, decodeSave } from '../save/savecode.js';
+import { decodeSeed, seedCodeForLot } from '../save/seedcode.js';
+import { createPinSecurity, checkPin, isPinShape } from '../save/pin.js';
+import { validateState } from '../save/validate.js';
+import {
+  writeCurrent, reconcileWrite, writeSession, inspectProfile, recoverFrom, createProfile, listProfiles, registerProfile, slotKey,
+} from '../save/storage.js';
+
+export const MESSAGES = {
+  notSaving: "Progress isn't being saved in this browser. You can keep playing and export a backup.",
+  originalPin: 'Enter the original PIN to open this backup.',
+  forgotPin: "Without the PIN, this protected progress can't be restored through the game. You can start a new profile.",
+  readOnly: 'This profile is open in another tab. This tab is read-only.',
+  saveFailed: "Your latest progress couldn't be saved here. It's safe in this tab for now. Export a backup to keep it.",
+  blocked: 'Saving has stopped to protect your progress. Export a backup to keep it.',
+  wrongPin: "That PIN doesn't match.",
+};
+
+const MAX = Number.MAX_SAFE_INTEGER;
+const bump = n => { if (n >= MAX) throw new Error('runtime counter overflow'); return n + 1; };
+
+export class GameSession {
+  constructor({ storage = null, locks = null, channels = null, now = () => Date.now(), randomBytes, cryptoImpl, setTimer, clearTimer, debounceMs = 800 } = {}) {
+    Object.assign(this, { storage, locks, channels, now, randomBytes, cryptoImpl, debounceMs });
+    this.setTimer = setTimer || ((f, ms) => setTimeout(f, ms));
+    this.clearTimer = clearTimer || (t => clearTimeout(t));
+    this.mode = 'none';           // none | persistent | readonly | unsaved
+    this.profileId = null;
+    this.state = null;
+    this.stateRevision = 0;       // successful RAM replacements
+    this.activation = 0;          // profile activation / import / reset
+    this.viewGeneration = 0;      // UI replacement
+    this.localRevision = null;    // destination's verified durable revision
+    this.dirty = false;
+    this.writeStatus = 'idle';    // idle | failed | uncertain | blocked
+    this.pending = null;
+    this.lastAck = null;
+    this.locked = false;          // PIN gate
+    this.notice = null;
+    this._lock = null;
+    this._channel = null;
+    this._timer = null;
+    this._usedNonces = new Set();
+    this._listeners = new Set();
+  }
+
+  onChange(f) { this._listeners.add(f); return () => this._listeners.delete(f); }
+  _emit(kind) { for (const f of this._listeners) f(kind, this); }
+
+  // ------------------------------------------------------------ capabilities
+
+  storageWorks() {
+    if (!this.storage) return false;
+    try {
+      const k = 'seedkeepers:probe';
+      this.storage.setItem(k, '1');
+      const ok = this.storage.getItem(k) === '1';
+      this.storage.removeItem(k);
+      return ok;
+    } catch { return false; }
+  }
+  canPersist() { return !!this.locks && this.storageWorks(); }
+
+  // Exclusive lock per profile. With waitMs, waits that long for another tab to release it.
+  async _acquire(id, waitMs = 0) {
+    if (!this.locks) return null;
+    return new Promise(resolve => {
+      let settled = false, held = null, timer = null;
+      const finish = v => { if (settled) return false; settled = true; if (timer) this.clearTimer(timer); resolve(v); return true; };
+      if (waitMs) timer = this.setTimer(() => finish(null), waitMs);
+      const p = this.locks.request(`seedkeepers:${id}`, { mode: 'exclusive', ifAvailable: !waitMs }, lock => {
+        if (!lock) { finish(null); return undefined; }
+        return new Promise(release => {
+          held = { release, idName: id };
+          if (!finish(held)) release(); // timed out meanwhile: give it straight back
+        });
+      });
+      const ended = () => { finish(null); if (held && this._lock === held) this._onLockLost(); };
+      Promise.resolve(p).then(ended, ended);
+    });
+  }
+
+  _onLockLost() {
+    if (!this._lock) return;
+    this._lock = null;
+    if (this.mode === 'persistent') { this.mode = 'readonly'; this.notice = MESSAGES.readOnly; this._emit('authority'); }
+  }
+
+  _releaseLock() {
+    const l = this._lock;
+    this._lock = null;
+    if (l) l.release();
+    if (this._channel) { this._channel.close(); this._channel = null; }
+  }
+
+  // ------------------------------------------------------------ activation
+
+  _activate(state, { mode, profileId, localRevision }) {
+    const [rev, act, view] = [bump(this.stateRevision), bump(this.activation), bump(this.viewGeneration)];
+    this.state = state;
+    this.stateRevision = rev;
+    this.activation = act;
+    this.viewGeneration = view;
+    this.mode = mode;
+    this.profileId = profileId;
+    this.localRevision = localRevision;
+    this.dirty = false;
+    this.writeStatus = 'idle';
+    this.pending = null;
+    this.locked = state.security.kind === 'pin';
+    this._usedNonces.clear();
+    this.notice = mode === 'unsaved' ? MESSAGES.notSaving : mode === 'readonly' ? MESSAGES.readOnly : null;
+    this._emit('activated');
+  }
+
+  _canSwitch() {
+    if (this.writeStatus === 'uncertain') this.reconcile();
+    if (this.writeStatus === 'uncertain') return { ok: false, error: 'A save is still being checked. Try again in a moment.' };
+    return { ok: true };
+  }
+
+  list() { return this.storage ? listProfiles(this.storage) : { indexStatus: 'unavailable', profiles: [] }; }
+
+  async openProfile(id) {
+    const can = this._canSwitch();
+    if (!can.ok) return can;
+    if (this.mode === 'persistent' && this.profileId !== id) this.flush();
+    if (this._lock && this._lock.idName !== id) this._releaseLock();
+    const info = inspectProfile(this.storage, id);
+    if (info.current.status === 'unknown') return { ok: false, code: 'unknown-format', error: 'A newer version of Seedkeepers saved this profile. It was left untouched.' };
+    if (info.current.status !== 'ok') {
+      return { ok: false, code: 'needs-recovery', error: "This profile's latest save can't be read.", options: info.options, status: info.current.status };
+    }
+    let lock = this._lock && this._lock.idName === id ? this._lock : null;
+    if (!lock && this.canPersist()) {
+      lock = await this._acquire(id);
+      if (lock) this._lock = lock;
+    }
+    // re-read after acquiring authority, in case another tab saved meanwhile
+    const fresh = lock ? inspectProfile(this.storage, id).current : info.current;
+    if (fresh.status !== 'ok') return { ok: false, code: 'needs-recovery', error: "This profile's latest save can't be read.", options: info.options };
+    const mode = !this.canPersist() ? 'unsaved' : lock ? 'persistent' : 'readonly';
+    if (mode === 'persistent') { writeSession(this.storage, id, fresh.text); this._listenTabs(id); }
+    this._activate(fresh.state, { mode, profileId: id, localRevision: fresh.slot.localRevision });
+    return { ok: true, mode, needsPin: this.locked };
+  }
+
+  async recover(id, source) {
+    const can = this._canSwitch();
+    if (!can.ok) return can;
+    if (!this.canPersist()) return { ok: false, error: MESSAGES.notSaving };
+    if (this.mode === 'persistent') this.flush();
+    this._releaseLock();
+    this.mode = 'none';
+    const lock = await this._acquire(id);
+    if (!lock) return { ok: false, error: MESSAGES.readOnly };
+    const r = recoverFrom(this.storage, id, source, { now: this.now() });
+    if (r.status !== 'verified') { lock.release(); return { ok: false, error: r.error || 'Recovery did not finish.' }; }
+    this._lock = lock;
+    return this.openProfile(id);
+  }
+
+  registerFound(id) { return registerProfile(this.storage, id); }
+
+  async newProfile({ labelPreset = 1, iconPreset = 1 } = {}) {
+    const can = this._canSwitch();
+    if (!can.ok) return can;
+    const state = newState({ randomBytes: this.randomBytes });
+    state.profile.labelPreset = labelPreset;
+    state.profile.iconPreset = iconPreset;
+    return this._createFrom(state);
+  }
+
+  async _createFrom(state) {
+    if (!this.canPersist()) {
+      this.flush();
+      this._releaseLock();
+      this._activate(state, { mode: 'unsaved', profileId: null, localRevision: null });
+      return { ok: true, mode: 'unsaved', notice: MESSAGES.notSaving };
+    }
+    const id = hex32(this.randomBytes);
+    const lock = await this._acquire(id);
+    if (!lock) return { ok: false, error: 'Could not reserve the new profile.' };
+    const r = createProfile(this.storage, state, { id, now: this.now() });
+    if (r.status !== 'verified') { lock.release(); return { ok: false, code: r.status, error: r.error, id: r.id }; }
+    if (this.mode === 'persistent') this.flush();
+    this._releaseLock();
+    this.mode = 'none';
+    this._lock = lock;
+    return this.openProfile(id);
+  }
+
+  // ------------------------------------------------------------ PIN gate
+
+  async unlock(pin) {
+    if (!this.locked) return { ok: true };
+    try {
+      if (!(await checkPin(this.state.security, pin, this.cryptoImpl))) return { ok: false, error: MESSAGES.wrongPin };
+    } catch (e) { return { ok: false, error: e.message }; }
+    this.locked = false;
+    this._emit('unlocked');
+    return { ok: true };
+  }
+
+  // ------------------------------------------------------------ gestures
+
+  gesture() {
+    return {
+      nonce: hex32(this.randomBytes), profileId: this.profileId, activation: this.activation,
+      viewGeneration: this.viewGeneration, expectedRevision: this.stateRevision,
+    };
+  }
+
+  _checkToken(t) {
+    if (!this.state) return 'No game is open.';
+    if (this.locked) return 'Enter the PIN first.';
+    if (this.mode === 'readonly') return MESSAGES.readOnly;
+    if (!t || t.profileId !== this.profileId || t.activation !== this.activation || t.viewGeneration !== this.viewGeneration
+      || t.expectedRevision !== this.stateRevision || this._usedNonces.has(t.nonce)) return 'That action is out of date.';
+    return null;
+  }
+
+  dispatch(token, action) {
+    const stale = this._checkToken(token);
+    if (stale) return { ok: false, code: 'stale', error: stale };
+    if (this.stateRevision >= MAX) return { ok: false, code: 'overflow', error: 'A counter would overflow; nothing was changed.' };
+    // A refused action changes nothing, so its token stays usable (e.g. a dialog retry).
+    // Success advances the revision, which retires every older token.
+    const r = applyAction(this.state, action);
+    if (!r.ok) return r;
+    this._usedNonces.add(token.nonce);
+    this._replace(r.state);
+    return r;
+  }
+
+  _replace(state) {
+    const next = bump(this.stateRevision);
+    this.state = state;
+    this.stateRevision = next;
+    this._usedNonces.clear();
+    this.dirty = true;
+    this._scheduleSave();
+    this._emit('state');
+  }
+
+  newView() { this.viewGeneration = bump(this.viewGeneration); return this.viewGeneration; }
+
+  // ------------------------------------------------------------ saving
+
+  _scheduleSave() {
+    if (this.mode !== 'persistent') return;
+    if (this._timer) this.clearTimer(this._timer);
+    this._timer = this.setTimer(() => { this._timer = null; this.save(); }, this.debounceMs);
+  }
+
+  flush() {
+    if (this._timer) { this.clearTimer(this._timer); this._timer = null; }
+    return this.save();
+  }
+
+  save() {
+    if (this.mode !== 'persistent' || !this._lock) return { status: 'not-saving' };
+    if (this.writeStatus === 'uncertain') { this.reconcile(); if (this.writeStatus === 'uncertain') return { status: 'uncertain' }; }
+    if (this.writeStatus === 'blocked') return { status: 'blocked' };
+    if (!this.dirty) return { status: 'clean' };
+    const snapshot = { state: this.state, stateRevision: this.stateRevision, activation: this.activation, profileId: this.profileId };
+    const res = writeCurrent(this.storage, snapshot.profileId, snapshot.state, { now: this.now(), expectedLocalRevision: this.localRevision });
+    this.applyWriteResult(snapshot, res);
+    return res;
+  }
+
+  // Applies a write outcome; callbacks from older activations or profiles are ignored.
+  applyWriteResult(snapshot, res) {
+    if (snapshot.activation !== this.activation || snapshot.profileId !== this.profileId) return false;
+    if (res.status === 'verified') {
+      this.localRevision = res.localRevision;
+      this.lastAck = { profileId: snapshot.profileId, activation: snapshot.activation, stateRevision: snapshot.stateRevision, localRevision: res.localRevision, digest: res.digest };
+      if (snapshot.stateRevision === this.stateRevision) this.dirty = false;
+      this.writeStatus = 'idle';
+      this.pending = null;
+      if (this.notice === MESSAGES.saveFailed) this.notice = null;
+    } else if (res.status === 'uncertain') {
+      this.writeStatus = 'uncertain';
+      this.pending = { ...res, snapshot };
+      this.notice = MESSAGES.saveFailed;
+    } else if (res.status === 'failed' || res.status === 'invalid') {
+      this.writeStatus = 'failed';
+      this.notice = MESSAGES.saveFailed;
+    } else if (res.status === 'conflict' || res.status === 'blocked') {
+      this.writeStatus = 'blocked';
+      this.notice = MESSAGES.blocked;
+    }
+    this._emit('save');
+    return true;
+  }
+
+  reconcile() {
+    if (this.writeStatus !== 'uncertain' || !this.pending) return { status: 'none' };
+    const { snapshot } = this.pending;
+    const r = reconcileWrite(this.storage, snapshot.profileId, this.pending);
+    const importState = this.pending.importState;
+    if (r.status === 'verified' && importState && snapshot.activation === this.activation) {
+      // the import did land: RAM must match what storage now holds
+      this._activate(importState, { mode: 'persistent', profileId: snapshot.profileId, localRevision: r.localRevision });
+      this.locked = false;
+      return r;
+    }
+    if (r.status === 'verified') { this.writeStatus = 'idle'; this.applyWriteResult(snapshot, r); }
+    else if (r.status === 'pending') return r;
+    else if (r.status === 'not-written') { this.writeStatus = 'idle'; this.pending = null; }
+    else { this.writeStatus = 'blocked'; this.pending = null; this.notice = MESSAGES.blocked; }
+    this._emit('save');
+    return r;
+  }
+
+  pageHide() { return this.flush(); }
+
+  // ------------------------------------------------------------ tabs
+
+  _listenTabs(id) {
+    if (!this.channels) return;
+    if (this._channel) this._channel.close();
+    const ch = this.channels(`seedkeepers:${id}:tabs`);
+    this._channel = ch;
+    ch.onmessage = ev => {
+      const m = ev.data || {};
+      if (m.type !== 'takeover-request' || this.mode !== 'persistent' || this.profileId !== id) return;
+      const r = this.flush();
+      const clean = !this.dirty && (this.writeStatus === 'idle') && (r.status === 'verified' || r.status === 'clean');
+      if (!clean) { ch.postMessage({ type: 'takeover-refused', nonce: m.nonce }); return; }
+      this.mode = 'readonly';
+      this.notice = MESSAGES.readOnly;
+      const l = this._lock;
+      this._lock = null;
+      ch.postMessage({ type: 'takeover-released', nonce: m.nonce });
+      if (l) l.release();
+      this._emit('authority');
+    };
+  }
+
+  // Secondary tab: ask the owner to save and release, then acquire and reload from storage.
+  async requestTakeover({ timeoutMs = 3000 } = {}) {
+    if (this.mode !== 'readonly' || !this.profileId) return { ok: false, error: 'This tab is not waiting for control.' };
+    const id = this.profileId;
+    if (this.channels) {
+      const ch = this.channels(`seedkeepers:${id}:tabs`);
+      const nonce = hex32(this.randomBytes);
+      const answer = await new Promise(resolve => {
+        const t = this.setTimer(() => resolve('timeout'), timeoutMs);
+        ch.onmessage = ev => {
+          const m = ev.data || {};
+          if (m.nonce !== nonce) return;
+          this.clearTimer(t);
+          resolve(m.type === 'takeover-released' ? 'released' : 'refused');
+        };
+        ch.postMessage({ type: 'takeover-request', nonce });
+      });
+      ch.close();
+      if (answer === 'refused') return { ok: false, error: "The other tab couldn't save, so it kept control." };
+    }
+    const lock = await this._acquire(id, timeoutMs);
+    if (!lock) return { ok: false, error: 'The other tab still has this profile open.' };
+    this._lock = lock;
+    const cur = inspectProfile(this.storage, id).current;
+    if (cur.status !== 'ok') { this._releaseLock(); return { ok: false, error: "The latest save can't be read." }; }
+    writeSession(this.storage, id, cur.text);
+    this._listenTabs(id);
+    this._activate(cur.state, { mode: 'persistent', profileId: id, localRevision: cur.slot.localRevision });
+    return { ok: true };
+  }
+
+  // ------------------------------------------------------------ PIN changes
+
+  async setPin(token, pin, currentPin) {
+    const stale = this._checkToken(token);
+    if (stale) return { ok: false, code: 'stale', error: stale };
+    if (!isPinShape(pin)) return { ok: false, error: 'A PIN is exactly four digits.' };
+    let security;
+    try {
+      if (this.state.security.kind === 'pin' && !(await checkPin(this.state.security, currentPin, this.cryptoImpl))) return { ok: false, error: MESSAGES.wrongPin };
+      security = await createPinSecurity(pin, this.cryptoImpl);
+    } catch (e) { return { ok: false, error: e.message }; }
+    const again = this._checkToken(token);
+    if (again) return { ok: false, code: 'stale', error: again };
+    this._usedNonces.add(token.nonce);
+    this._replace({ ...structuredClone(this.state), security });
+    return { ok: true };
+  }
+
+  async removePin(token, currentPin) {
+    const stale = this._checkToken(token);
+    if (stale) return { ok: false, code: 'stale', error: stale };
+    if (this.state.security.kind !== 'pin') return { ok: false, error: 'There is no PIN to remove.' };
+    try {
+      if (!(await checkPin(this.state.security, currentPin, this.cryptoImpl))) return { ok: false, error: MESSAGES.wrongPin };
+    } catch (e) { return { ok: false, error: e.message }; }
+    const again = this._checkToken(token);
+    if (again) return { ok: false, code: 'stale', error: again };
+    this._usedNonces.add(token.nonce);
+    this._replace({ ...structuredClone(this.state), security: { kind: 'none' } });
+    return { ok: true };
+  }
+
+  // ------------------------------------------------------------ codes
+
+  exportSaveCode() {
+    if (!this.state || this.locked) return { ok: false, error: 'Enter the PIN first.' };
+    return { ok: true, code: encodeSave(this.state) };
+  }
+
+  exportSeedCode(batchId, look, ordinal) {
+    if (!this.state || this.locked) return { ok: false, error: 'Enter the PIN first.' };
+    try { return { ok: true, code: seedCodeForLot(this.state, batchId, look, ordinal) }; } catch (e) { return { ok: false, error: e.message }; }
+  }
+
+  importSeedCode(token, code) {
+    const r = decodeSeed(code);
+    if (!r.ok) return r;
+    return this.dispatch(token, { type: 'acceptGift', crop: r.seed.crop, pair: r.seed.pair });
+  }
+
+  // ------------------------------------------------------------ Save Code import
+
+  // Step 1: parse and validate the whole candidate in isolation.
+  prepareImport(code) {
+    const r = decodeSave(code);
+    if (!r.ok) return r;
+    return { ok: true, candidate: { state: r.state, digest: r.digest, protected: r.state.security.kind === 'pin', unlocked: r.state.security.kind !== 'pin' } };
+  }
+
+  // Step 2: a protected source needs its original PIN before any preview.
+  async unlockCandidate(candidate, pin) {
+    if (!candidate.protected) return { ok: true };
+    try {
+      if (!(await checkPin(candidate.state.security, pin, this.cryptoImpl))) return { ok: false, error: MESSAGES.originalPin };
+    } catch (e) { return { ok: false, error: e.message }; }
+    candidate.unlocked = true;
+    return { ok: true };
+  }
+
+  // Step 3: preview only after the source is unlocked.
+  preview(candidate) {
+    if (!candidate.unlocked) return { ok: false, error: MESSAGES.originalPin };
+    const s = candidate.state;
+    return {
+      ok: true,
+      summary: {
+        morning: s.morning, harvests: [...s.harvests], unlocked: [...s.unlocked],
+        requestsDone: s.requests.filter(r => r.status === 'complete').length,
+        libraryPages: s.library.filter(Boolean).length, plants: s.plots.filter(Boolean).length, lots: s.lots.length,
+        protected: candidate.protected,
+      },
+    };
+  }
+
+  confirmToken(candidate, target) {
+    return {
+      target, digest: candidate.digest, profileId: this.profileId, activation: this.activation,
+      viewGeneration: this.viewGeneration, stateRevision: this.stateRevision, localRevision: this.localRevision,
+    };
+  }
+
+  _confirmFresh(c, candidate) {
+    return c.digest === candidate.digest && c.profileId === this.profileId && c.activation === this.activation
+      && c.viewGeneration === this.viewGeneration && c.stateRevision === this.stateRevision && c.localRevision === this.localRevision;
+  }
+
+  // Steps 4-6: current-PIN gate for a protected target, revalidation, atomic commit.
+  async commitImport(confirm, candidate, { currentPin } = {}) {
+    if (!candidate.unlocked) return { ok: false, error: MESSAGES.originalPin };
+    if (confirm.target === 'current') {
+      if (!this.state || this.locked) return { ok: false, error: 'Open and unlock the profile first.' };
+      if (this.state.security.kind === 'pin') {
+        try {
+          if (!(await checkPin(this.state.security, currentPin, this.cryptoImpl))) return { ok: false, error: 'Enter this profile\'s current PIN to replace it.' };
+        } catch (e) { return { ok: false, error: e.message }; }
+      }
+      if (!this._confirmFresh(confirm, candidate)) return { ok: false, code: 'stale', error: 'Something changed since you chose this backup. Nothing was imported.' };
+      if (this.mode !== 'persistent' || !this._lock || this.writeStatus !== 'idle') {
+        return { ok: false, code: 'no-authority', error: 'This tab cannot save right now, so nothing was imported. You can play the backup separately without saving.', canPlayUnsaved: true };
+      }
+      const imported = { ...structuredClone(candidate.state), security: structuredClone(this.state.security) };
+      try { validateState(imported); } catch (e) { return { ok: false, error: e.message }; }
+      const res = writeCurrent(this.storage, this.profileId, imported, { now: this.now(), expectedLocalRevision: this.localRevision });
+      if (res.status !== 'verified') {
+        if (res.status === 'uncertain') {
+          this.writeStatus = 'uncertain';
+          this.pending = { ...res, importState: imported, snapshot: { state: imported, stateRevision: -1, activation: this.activation, profileId: this.profileId } };
+        }
+        return { ok: false, code: res.status, error: res.error || MESSAGES.saveFailed, canPlayUnsaved: true };
+      }
+      const id = this.profileId;
+      this._activate(imported, { mode: 'persistent', profileId: id, localRevision: res.localRevision });
+      this.locked = false;
+      return { ok: true, target: 'current' };
+    }
+    if (confirm.target === 'new') {
+      if (!this._confirmFresh(confirm, candidate)) return { ok: false, code: 'stale', error: 'Something changed since you chose this backup. Nothing was imported.' };
+      if (!this.canPersist()) return { ok: false, code: 'no-authority', error: MESSAGES.notSaving, canPlayUnsaved: true };
+      const r = await this._createFrom(structuredClone(candidate.state));
+      if (r.ok) this.locked = false; // the original PIN was just entered
+      return r.ok ? { ok: true, target: 'new', mode: r.mode } : { ...r, canPlayUnsaved: true };
+    }
+    return { ok: false, error: 'Choose where to import.' };
+  }
+
+  // Explicit choice: play an unlocked candidate separately, without saving.
+  playUnsaved(candidate) {
+    if (!candidate.unlocked) return { ok: false, error: MESSAGES.originalPin };
+    const can = this._canSwitch();
+    if (!can.ok) return can;
+    this.flush();
+    this._releaseLock();
+    this._activate(structuredClone(candidate.state), { mode: 'unsaved', profileId: null, localRevision: null });
+    this.locked = false;
+    return { ok: true, mode: 'unsaved', notice: MESSAGES.notSaving };
+  }
+
+  close() { this.flush(); this._releaseLock(); }
+
+  // Leave the current profile (e.g. to switch). Refused while a save outcome is unknown.
+  deactivate() {
+    const can = this._canSwitch();
+    if (!can.ok) return can;
+    if (this.mode === 'persistent') {
+      const r = this.flush();
+      if (this.dirty && r.status !== 'not-saving') return { ok: false, error: MESSAGES.saveFailed, canExport: true };
+    }
+    this._releaseLock();
+    this.activation = bump(this.activation);
+    this.viewGeneration = bump(this.viewGeneration);
+    this.state = null;
+    this.profileId = null;
+    this.mode = 'none';
+    this.localRevision = null;
+    this.dirty = false;
+    this.locked = false;
+    this.notice = null;
+    this._usedNonces.clear();
+    this._emit('deactivated');
+    return { ok: true };
+  }
+}
+
+export { slotKey };

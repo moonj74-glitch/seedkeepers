@@ -1,0 +1,428 @@
+// Main game views. Each returns a DOM node built from current session state.
+import { h } from './dom.js';
+import { getPlant, isRipe, needsWater, tutorialActive, previewCross, plotOfPlant } from '../core/engine.js';
+import { CROP_NAME, STARTER_LINES, bitPair, genotypeLabel, CROPS, sortPair } from '../core/model.js';
+import {
+  plotStatus, plantName, plantOrigin, knowledgeText, LOOK_TEXT, predictionChoices, evidenceText,
+  REQUESTS, attemptText, ellieResponse, lupeLabelText, LIBRARY, LIBRARY_HINTS, STORIES, STORY_STATUS,
+  tutorialStep, shelfText, lotSummary, OBSERVE_WHEN, PROFILE_NAMES,
+} from './text.js';
+import { plotArt, portrait, rewardArt, packetArt } from './art.js';
+
+const PORTRAIT_LABEL = { lupe: 'Doña Lupe Navarro, seed librarian', ellie: 'Ellie Begay' };
+
+export function makeButton(ctx, label, onclick, opts = {}) {
+  const ro = ctx.session.mode === 'readonly' && !opts.always;
+  return h('button', {
+    type: 'button', class: opts.cls, disabled: ro || opts.disabled, onclick, 'data-key': opts.key,
+    'aria-label': opts.aria, 'aria-pressed': opts.pressed === undefined ? null : String(!!opts.pressed),
+  }, label);
+}
+
+// ------------------------------------------------------------------ garden
+
+function guideCard(ctx) {
+  const s = ctx.session.state;
+  const step = tutorialStep(s);
+  const b = (l, f, key, cls = 'primary') => makeButton(ctx, l, f, { cls, key });
+  const actions = [];
+  if (s.tutorial === 'not-started') {
+    actions.push(b('Start the guide', () => ctx.act('startTutorial'), 'guide-start'));
+  } else if (s.tutorial === 'first-cross') {
+    if (!s.pollen.length) actions.push(b('Collect pollen from the Field corn (plot 2)', () => ctx.act('collectPollen', { plot: 1 }, { sound: 'tap' }), 'guide-pollen'));
+    else actions.push(b('Put Field pollen on the Sweet ear (plot 1)', () => ctx.act('handPollinate', { plot: 0, donorId: s.plots[1].plantId }, { sound: 'plant' }), 'guide-cross'));
+  } else if (s.tutorial === 'f1') {
+    if (s.plots[0] && isRipe(s.plots[0], getPlant(s, s.plots[0].plantId))) actions.push(b('Harvest the Sweet ear (plot 1)', () => ctx.harvest(0), 'guide-harvest'));
+    else actions.push(b('Next morning', () => ctx.nextMorning(), 'guide-next'));
+  } else if (s.tutorial === 'plant-f1') {
+    actions.push(b('Plant three F1 kernels', () => ctx.act('tutorialPlantF1', {}, { sound: 'plant' }), 'guide-plant'));
+  } else if (s.tutorial === 'f2') {
+    if (step.target === 'harvestAll') actions.push(b('Harvest all ready', () => ctx.harvestAll(), 'guide-harvest-all'));
+    else actions.push(b('Next morning', () => ctx.nextMorning(), 'guide-next'));
+  }
+  actions.push(makeButton(ctx, 'Skip the guide', () => ctx.act('skipTutorial'), { key: 'guide-skip' }));
+  return h('section', { class: 'card guide', 'aria-label': 'Guide' },
+    h('div', { class: 'who', svg: portrait(step.who, PORTRAIT_LABEL[step.who]) }),
+    h('div', {}, h('p', { id: 'guide-text' }, step.text), h('div', { class: 'row' }, actions)));
+}
+
+function worldStrip(s) {
+  const done = s.requests.map(r => r.status === 'complete');
+  const items = [
+    [0, 'Food-bank shelf', s.requests[0].donated], [2, 'Festival banner', 0], [3, "Lupe's jar label", 0], [4, 'Notebook page', 0],
+  ].filter(([i]) => done[i] || i === 0);
+  return h('div', { class: 'world', 'aria-label': 'Garden changes from finished requests' },
+    items.map(([i, label, extra]) => h('div', { class: 'card' }, h('div', { svg: rewardArt(i, done[i], extra) }), `${label}${done[i] ? '' : ' (not yet)'}`)));
+}
+
+export function gardenView(ctx) {
+  const s = ctx.session.state;
+  const tut = s.tutorial === 'not-started' || tutorialActive(s);
+  const step = tut ? tutorialStep(s) : null;
+  const wrap = h('div', { class: 'stack' });
+  if (tut) wrap.append(guideCard(ctx));
+  const ripeCount = s.plots.filter((p, i) => p && isRipe(p, getPlant(s, p.plantId))).length;
+  const needing = s.plots.filter(p => p && needsWater(s, p, getPlant(s, p.plantId))).length;
+  wrap.append(h('div', { class: 'toolbar' },
+    makeButton(ctx, 'Next morning', () => ctx.nextMorning(), { cls: 'primary' + (step && step.target === 'next' ? ' guide-target' : ''), key: 'next', disabled: s.tutorial === 'not-started' || s.tutorial === 'first-cross' || s.tutorial === 'plant-f1' }),
+    makeButton(ctx, 'Water all', () => ctx.act('waterAll', {}, { sound: 'water' }), { key: 'water-all', disabled: tut || !needing || s.waterUsed >= 6 }),
+    makeButton(ctx, `Harvest all ready${ripeCount ? ` (${ripeCount})` : ''}`, () => ctx.harvestAll(), { key: 'harvest-all', disabled: !ripeCount, cls: step && step.target === 'harvestAll' ? 'guide-target' : '' }),
+    h('span', { class: 'water', 'aria-live': 'off' }, tut ? 'The guide gives full water.' : `Water: ${6 - s.waterUsed} of 6 left`),
+    makeButton(ctx, s.profile.settings.gardenView === 'list' ? 'Picture view' : 'List view', () => ctx.setSetting('gardenView', s.profile.settings.gardenView === 'grid' ? 'list' : 'grid'), { key: 'view-toggle', always: true })));
+  if (!tut) wrap.append(worldStrip(s));
+  const layout = h('div', { class: 'garden-layout' });
+  layout.append(s.profile.settings.gardenView === 'list' ? gardenList(ctx) : gardenGrid(ctx, step));
+  layout.append(plotPanel(ctx));
+  wrap.append(layout);
+  return wrap;
+}
+
+function plotFlags(s, plot) {
+  if (!plot) return [];
+  const p = getPlant(s, plot.plantId);
+  const out = [];
+  if (isRipe(plot, p)) out.push(h('span', { class: 'flag-ready' }, 'Ready'));
+  else if (plot.wateredAt === s.morning) out.push(h('span', { class: 'flag-water' }, '💧 Watered'));
+  else if (!(plot.mulched && plot.wateredAt === s.morning - 1) && !tutorialActive(s)) out.push(h('span', {}, 'Needs water'));
+  return out;
+}
+
+function gardenGrid(ctx, step) {
+  const s = ctx.session.state;
+  const grid = h('div', { class: 'plots', role: 'group', 'aria-label': 'Garden plots' });
+  s.plots.forEach((plot, i) => {
+    const st = plotStatus(s, i);
+    const p = plot ? getPlant(s, plot.plantId) : null;
+    const target = step && step.target === i;
+    const b = h('button', {
+      type: 'button', class: `plot${ctx.ui.plot === i ? ' selected' : ''}${target ? ' guide-target' : ''}`, 'data-key': `plot-${i}`,
+      'aria-label': `${st.title}. ${st.lines.join(' ')}`, 'aria-pressed': String(ctx.ui.plot === i),
+      onclick: () => { ctx.ui.plot = i; ctx.render(); ctx.focusPanel(); },
+      onkeydown: e => {
+        const moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 };
+        if (moves[e.key] === undefined) return;
+        const j = i + moves[e.key];
+        if (j < 0 || j > 8) return;
+        e.preventDefault();
+        grid.querySelector(`[data-key="plot-${j}"]`)?.focus();
+      },
+    },
+    h('div', { class: ctx.ui.grew.has(i) ? 'grow' : '', svg: plotArt(plot, p, s, { colorblind: s.profile.settings.colorblind }) }),
+    h('span', { class: 'cap' }, `Plot ${i + 1}${p ? ` · ${plantName(p)}` : ''}`),
+    h('span', { class: 'flags' }, plotFlags(s, plot)));
+    grid.append(b);
+  });
+  return grid;
+}
+
+function gardenList(ctx) {
+  const s = ctx.session.state;
+  const table = h('table', { class: 'garden-list' },
+    h('caption', { class: 'sr-only' }, 'Garden plots as a list'),
+    h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Plot'), h('th', { scope: 'col' }, 'Status'), h('th', { scope: 'col' }, 'Open'))));
+  const body = h('tbody');
+  s.plots.forEach((plot, i) => {
+    const st = plotStatus(s, i);
+    body.append(h('tr', {},
+      h('th', { scope: 'row' }, `Plot ${i + 1}`),
+      h('td', {}, h('strong', {}, st.short), h('div', { class: 'small' }, st.lines.join(' '))),
+      h('td', {}, h('button', { type: 'button', 'data-key': `plot-${i}`, 'aria-pressed': String(ctx.ui.plot === i), onclick: () => { ctx.ui.plot = i; ctx.render(); ctx.focusPanel(); } }, `Plot ${i + 1}`))));
+  });
+  table.append(body);
+  return table;
+}
+
+function punnett(crop, motherBit, fatherBit) {
+  const m = bitPair(motherBit), f = bitPair(fatherBit);
+  const names = genotypeLabel(crop, [1, 2], true).split('/');
+  const al = a => names[a - 1];
+  return h('table', { class: 'punnett', 'aria-label': 'Punnett square' },
+    h('tr', {}, h('th', { scope: 'col' }, ''), f.map(a => h('th', { scope: 'col' }, `${al(a)} (father)`))),
+    m.map(x => h('tr', {}, h('th', { scope: 'row' }, `${al(x)} (mother)`), f.map(y => h('td', {}, genotypeLabel(crop, sortPair(x, y), true))))));
+}
+
+function previewNode(s, mother, donorId) {
+  const pv = previewCross(s, mother.id, [donorId]);
+  if (!pv) return null;
+  if (pv.exact) {
+    const donor = getPlant(s, donorId);
+    const single = pv.odds.filter((n, k) => k < 3 && n).length === 1;
+    const expect = single ? `Every offspring will be ${knowledgeText(mother.crop, { possibilities: pv.possibilities, odds: null }).replace('Known: ', '').replace(' (carrier)', '')}.`
+      : `Expected offspring: ${knowledgeText(mother.crop, { possibilities: pv.possibilities, odds: pv.odds }).replace('Odds: ', '')}.`;
+    return h('div', {}, punnett(mother.crop, mother.possibilities, donor.possibilities), h('p', { class: 'small' }, expect));
+  }
+  return h('p', { class: 'small' }, `A Punnett preview needs both parents known. Offspring could be ${knowledgeText(mother.crop, { possibilities: pv.possibilities, odds: null }).replace('Could be ', '')}.`);
+}
+
+function donorList(ctx, i, plot, mother) {
+  const s = ctx.session.state;
+  let donors = [];
+  let hint = '';
+  if (mother.crop === 1) {
+    donors = s.pollen.map(x => x.plantId);
+    hint = donors.length ? '' : 'Collect pollen from a flowering tassel first (this plant or another). Collected pollen lasts only this morning.';
+  } else if (mother.crop === 2) {
+    donors = s.plots.filter(p => p && p.plantId !== mother.id).map(p => [p, getPlant(s, p.plantId)]).filter(([p, d]) => d.crop === 2 && p.age >= 2 && p.age <= 3).map(([, d]) => d.id);
+    hint = donors.length ? '' : 'No other bean is at bud or flower stage. If you do nothing, this bean will self-pollinate when it flowers.';
+  } else {
+    donors = s.plots.filter(Boolean).map(p => [p, getPlant(s, p.plantId)]).filter(([p, d]) => d.crop === 3 && p.age >= 3).map(([, d]) => d.id);
+    hint = donors.length ? '' : 'No squash has open male flowers yet.';
+  }
+  const box = h('div', { class: 'card stack', 'aria-label': 'Choose a pollen donor' }, h('h3', {}, 'Choose the father'));
+  if (hint) box.append(h('p', { class: 'small' }, hint));
+  for (const id of donors) {
+    const d = getPlant(s, id);
+    const k = plotOfPlant(s, id);
+    box.append(h('div', { class: 'donor' },
+      h('strong', {}, `${plantName(d)}${id === mother.id ? ' (this plant: self-pollinate)' : ''}${k >= 0 ? ` · plot ${k + 1}` : ''}`),
+      h('div', { class: 'small' }, `${d.observed ? LOOK_TEXT[d.look].long : 'Trait not seen yet'} · ${knowledgeText(d.crop, d)}`),
+      previewNode(s, mother, id),
+      makeButton(ctx, `Pollinate with ${plantName(d)}`, () => ctx.act('handPollinate', { plot: i, donorId: id }, { sound: 'plant' }), { cls: 'primary', key: `donor-${i}-${id}` })));
+  }
+  return box;
+}
+
+function plotPanel(ctx) {
+  const s = ctx.session.state;
+  const i = ctx.ui.plot;
+  const panel = h('section', { class: 'card plot-panel', id: 'plot-panel', tabindex: '-1', 'aria-label': 'Selected plot' });
+  if (i === null || i === undefined) {
+    panel.append(h('p', {}, 'Choose a plot to see what it needs.'));
+    return panel;
+  }
+  const plot = s.plots[i];
+  const st = plotStatus(s, i);
+  panel.append(h('h2', {}, st.title));
+  if (!plot) {
+    panel.append(h('p', {}, 'This plot is empty.'));
+    if (s.tutorial === 'not-started' || tutorialActive(s)) { panel.append(h('p', { class: 'small' }, 'Follow the guide first, or skip it.')); return panel; }
+    const lots = s.lots.filter(l => s.unlocked[l.crop - 1]).sort((a, b) => favRank(s, b) - favRank(s, a) || b.batchId - a.batchId);
+    if (!lots.length) panel.append(h('p', {}, 'Your seed shelf is empty. Get starter packets on the Seeds page.'), makeButton(ctx, 'Go to Seeds', () => ctx.go('seeds'), { always: true }));
+    const list = h('ul', {});
+    for (const lot of lots.slice(0, 8)) {
+      const sum = lotSummary(s, lot);
+      list.append(h('li', {}, h('span', {}, `${sum.look.symbol} ${sum.title} (${sum.count}) · ${sum.knowledge} `),
+        makeButton(ctx, 'Plant one here', () => ctx.act('plant', { plot: i, batchId: lot.batchId, look: lot.look }, { sound: 'plant', grew: i }), { key: `plant-${i}-${lot.batchId}-${lot.look}`, aria: `Plant one ${sum.title} in plot ${i + 1}` })));
+    }
+    panel.append(list);
+    if (lots.length > 8) panel.append(makeButton(ctx, 'More seeds on the Seeds page', () => ctx.go('seeds'), { always: true }));
+    return panel;
+  }
+  const p = getPlant(s, plot.plantId);
+  panel.append(h('p', { class: 'small muted' }, `${plantOrigin(s, p)}.`));
+  panel.append(h('ul', {}, st.lines.map(l => h('li', {}, l))));
+  const ev = evidenceText(p);
+  if (ev) panel.append(h('p', { class: 'small' }, ev));
+  const tut = s.tutorial === 'not-started' || tutorialActive(s);
+  const pol = plot.pollination;
+  const ripe = isRipe(plot, p);
+  const acts = [];
+  const add = (label, f, key, cls) => acts.push(makeButton(ctx, label, f, { key: `${key}-${i}`, cls }));
+  if (!tut && !ripe && needsWater(s, plot, p)) add(s.waterUsed < 6 ? 'Water' : 'No water left today', () => ctx.act('water', { plot: i }, { sound: 'water' }), 'water', s.waterUsed < 6 ? 'primary' : '');
+  if (!tut && s.mulchAvailable && !plot.mulched) add('Mulch (free)', () => ctx.act('mulch', { plot: i }, { sound: 'tap' }), 'mulch');
+  if (p.crop === 1) {
+    if (!plot.earBagged && (plot.age === 2 || (plot.age === 3 && !pol))) add('Bag the ear', () => ctx.act('bagEar', { plot: i }, { sound: 'tap' }), 'bag-ear');
+    if (!plot.tasselBagged && plot.age >= 2) add('Bag the tassel', () => ctx.act('bagTassel', { plot: i }, { sound: 'tap' }), 'bag-tassel');
+    if (plot.age === 3 && !s.pollen.some(x => x.plantId === p.id)) add('Collect pollen', () => ctx.act('collectPollen', { plot: i }, { sound: 'tap' }), 'pollen', s.tutorial === 'first-cross' ? 'primary guide-target' : '');
+    if (pol && pol.ticks === 1) add('Pick the fresh ear', () => ctx.confirmPick(i, 'fresh corn'), 'pick');
+  } else if (p.crop === 2) {
+    if (plot.age === 4) add('Pick green beans', () => ctx.confirmPick(i, 'green beans'), 'pick');
+  } else {
+    if (plot.femalePhase === 'bud' && !plot.budTaped) add('Tape the female bud', () => ctx.act('tapeBud', { plot: i }, { sound: 'tap' }), 'tape');
+    if (pol && (pol.ticks === 1 || pol.ticks === 2)) add('Pick the young squash', () => ctx.confirmPick(i, 'young squash'), 'pick');
+  }
+  if (ripe) add('Harvest', () => ctx.harvest(i), 'harvest', 'primary');
+  panel.append(h('div', { class: 'actions' }, acts));
+  const crossable = !pol && ((p.crop === 1 && plot.age === 3 && plot.earBagged) || (p.crop === 2 && plot.age === 2) || (p.crop === 3 && plot.femalePhase === 'open' && plot.budTaped));
+  if (crossable && s.tutorial !== 'first-cross') panel.append(donorList(ctx, i, plot, p));
+  if (pol && !ripe) {
+    const pred = h('fieldset', { class: 'card' }, h('legend', {}, 'Predict the offspring'));
+    pred.append(h('div', { class: 'row' }, predictionChoices(p.crop).map(([v, label]) => makeButton(ctx, label, () => ctx.act('predict', { plot: i, value: v }), { pressed: plot.prediction === v, key: `pred-${i}-${v}` }))));
+    if (p.crop !== 1) pred.append(h('p', { class: 'small' }, OBSERVE_WHEN[p.crop]));
+    panel.append(pred);
+  }
+  panel.append(h('div', { class: 'actions' },
+    makeButton(ctx, 'Family tree', () => ctx.family({ plantId: p.id }), { key: `tree-${i}`, always: true }),
+    !tut ? makeButton(ctx, 'Compost plant', () => ctx.confirmCompostPlant(i), { cls: 'danger', key: `compost-${i}` }) : null));
+  return panel;
+}
+
+function favRank(s, lot) { return s.favorites.some(([b, l]) => b === lot.batchId && l === lot.look) ? 1 : 0; }
+
+// ------------------------------------------------------------------ seeds
+
+export function seedsView(ctx) {
+  const s = ctx.session.state;
+  const ui = ctx.ui;
+  const wrap = h('div', { class: 'stack' });
+  wrap.append(h('h1', {}, 'Seeds'), h('p', {}, shelfText(s)));
+  if (s.lots.length >= 110) wrap.append(h('p', { class: 'notice' }, 'The shelf is nearly full. Compost lots you no longer need so harvests have room.'));
+  const tut = s.tutorial === 'not-started' || tutorialActive(s);
+  const packets = h('div', { class: 'packets' });
+  for (const crop of CROPS) {
+    if (!s.unlocked[crop - 1]) {
+      packets.append(h('div', { class: 'card muted' }, h('h3', {}, CROP_NAME[crop]), crop === 2 ? 'Unlocks after a corn harvest shows a wrinkled kernel, or after any two corn harvests.' : 'Unlocks after your first bean seed harvest.'));
+      continue;
+    }
+    const lines = STARTER_LINES[crop];
+    const geno = line => genotypeLabel(crop, line === 'dominant' ? [1, 1] : [2, 2], true);
+    packets.append(h('div', { class: 'card stack' }, h('h3', {}, CROP_NAME[crop]),
+      ['recessive', 'dominant'].map(line => h('div', { class: 'row' }, h('span', { svg: packetArt(crop, 'packet') }),
+        makeButton(ctx, `${lines[line]} starter packet (${geno(line)}, 6 seeds)`, () => ctx.act('takeStarter', { crop, line }, { sound: 'tap' }), { key: `starter-${crop}-${line}`, disabled: tut }))),
+      h('div', { class: 'row' }, h('span', { svg: packetArt(crop, 'jar') }),
+        makeButton(ctx, 'Mystery jar (6 seeds)', () => ctx.act('takeJar', { crop }, { sound: 'tap' }), { key: `jar-${crop}`, disabled: tut }))));
+  }
+  wrap.append(h('section', { 'aria-label': 'Get seeds' }, h('h2', {}, 'Get seeds'), packets));
+  const codeInput = h('input', { type: 'text', id: 'seed-code', maxlength: 256, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'SK1-…' });
+  wrap.append(h('section', { class: 'card', 'aria-label': 'Add a Seed Code' },
+    h('label', { for: 'seed-code' }, 'Got a Seed Code from a friend? Enter it to add one gift seed.'),
+    h('div', { class: 'row' }, codeInput, makeButton(ctx, 'Add seed', () => { const r = ctx.importSeed(codeInput.value); if (r && r.ok) codeInput.value = ''; }, { key: 'seed-add', disabled: tut }))));
+  const filters = h('div', { class: 'row', role: 'group', 'aria-label': 'Filter seed lots' },
+    [[0, 'All'], [1, 'Corn'], [2, 'Beans'], [3, 'Squash']].map(([c, l]) => makeButton(ctx, l, () => { ui.shelfCrop = c; ctx.render(); }, { pressed: ui.shelfCrop === c, key: `filter-${c}`, always: true })),
+    makeButton(ctx, '★ Favorites only', () => { ui.favOnly = !ui.favOnly; ctx.render(); }, { pressed: ui.favOnly, key: 'filter-fav', always: true }));
+  wrap.append(h('h2', {}, 'Your seed lots'), filters);
+  const lots = s.lots.filter(l => (!ui.shelfCrop || l.crop === ui.shelfCrop) && (!ui.favOnly || favRank(s, l)))
+    .sort((a, b) => favRank(s, b) - favRank(s, a) || b.batchId - a.batchId);
+  const list = h('div', { class: 'lots' });
+  if (!lots.length) list.append(h('p', { class: 'muted' }, 'No seed lots here yet.'));
+  const empties = s.plots.map((p, i) => (p ? null : i)).filter(i => i !== null);
+  for (const lot of lots) {
+    const sum = lotSummary(s, lot);
+    const fav = favRank(s, lot);
+    const sel = h('select', { 'aria-label': `Plot for ${sum.title}`, disabled: !empties.length || tut || !s.unlocked[lot.crop - 1] },
+      empties.length ? empties.map(i => h('option', { value: String(i) }, `Plot ${i + 1}`)) : h('option', {}, 'No empty plot'));
+    list.append(h('article', { class: 'card lot', 'aria-label': sum.title },
+      h('div', { class: 'ico', 'aria-hidden': 'true' }, sum.look.symbol),
+      h('div', {},
+        h('h3', {}, sum.title, ' ', !lot.revealed ? h('span', { class: 'badge new' }, 'New') : null, fav ? h('span', { class: 'badge' }, '★') : null),
+        h('p', { class: 'small' }, `${sum.count} ${sum.count === 1 ? 'seed' : 'seeds'} · ${sum.look.long}`),
+        h('p', { class: 'small' }, `${sum.origin} · ${sum.knowledge}`),
+        lot.tutorial ? h('p', { class: 'small muted' }, 'From the guided example.') : null,
+        !s.unlocked[lot.crop - 1] ? h('p', { class: 'small' }, `${CROP_NAME[lot.crop]} is not unlocked yet, so this can't be planted yet.`) : null,
+        h('div', { class: 'row' }, sel,
+          makeButton(ctx, 'Plant', () => ctx.act('plant', { plot: Number(sel.value), batchId: lot.batchId, look: lot.look }, { sound: 'plant', grew: Number(sel.value) }), { key: `lot-plant-${lot.batchId}-${lot.look}`, disabled: !empties.length || tut || !s.unlocked[lot.crop - 1] }),
+          makeButton(ctx, fav ? '★ Unfavorite' : '☆ Favorite', () => ctx.act('toggleFavorite', { batchId: lot.batchId, look: lot.look }), { key: `fav-${lot.batchId}-${lot.look}` }),
+          makeButton(ctx, 'Share Seed Code', () => ctx.shareSeed(lot), { key: `share-${lot.batchId}-${lot.look}`, always: true }),
+          makeButton(ctx, 'Family tree', () => ctx.family({ lot }), { key: `ltree-${lot.batchId}-${lot.look}`, always: true }),
+          makeButton(ctx, 'Compost', () => ctx.confirmCompostLot(lot), { cls: 'danger', key: `lcompost-${lot.batchId}-${lot.look}`, disabled: tut })))));
+  }
+  wrap.append(list);
+  return wrap;
+}
+
+// ------------------------------------------------------------------ requests
+
+export function requestsView(ctx) {
+  const s = ctx.session.state;
+  const wrap = h('div', { class: 'stack' }, h('h1', {}, 'Requests'));
+  const open = s.requests.map((r, i) => [r, i]).filter(([r]) => r.status === 'available').slice(0, 3);
+  const done = s.requests.map((r, i) => [r, i]).filter(([r]) => r.status === 'complete');
+  const locked = s.requests.filter(r => r.status === 'locked').length;
+  if (!open.length && !done.length) wrap.append(h('p', {}, 'Finish or skip the guide to open more requests.'));
+  for (const [r, i] of open) wrap.append(requestCard(ctx, r, i));
+  if (locked) wrap.append(h('p', { class: 'muted' }, `${locked} more ${locked === 1 ? 'request unlocks' : 'requests unlock'} as you play: after the guide, when beans unlock, and when squash unlocks.`));
+  if (done.length) {
+    wrap.append(h('h2', {}, 'Finished'));
+    for (const [r, i] of done) wrap.append(requestCard(ctx, r, i));
+  }
+  if (s.requests.every(r => r.status === 'complete')) wrap.append(h('p', { class: 'card' }, 'All five requests are finished. Your garden is still yours to explore.'));
+  return wrap;
+}
+
+function requestCard(ctx, r, i) {
+  const s = ctx.session.state;
+  const R = REQUESTS[i];
+  const complete = r.status === 'complete';
+  const body = h('div', {}, h('h3', {}, `${i + 1}. ${R.title}`, complete ? ' ✓' : ''), h('p', {}, R.ask), h('p', { class: 'small' }, `Reward: ${R.reward}`));
+  if (R.target) body.append(h('p', {}, `Donated: ${r.donated} of ${R.target}`));
+  if (i === 1 || i === 3) body.append(h('p', { class: 'small' }, attemptText(s, i)));
+  if (!complete) {
+    if (R.target) body.append(makeButton(ctx, 'Donate kernels', () => ctx.donate(i), { cls: 'primary', key: `donate-${i}` }));
+    if (i === 1 || i === 3) body.append(makeButton(ctx, 'Give your answer', () => ctx.answer(i), { cls: 'primary', key: `answer-${i}`, disabled: !(r.attempt && r.attempt.eligible && r.attempt.observed > 0) }));
+  } else {
+    if (i === 1) body.append(h('p', {}, `Ellie: "${ellieResponse(r.attempt.answer)}"`));
+    if (i === 3) body.append(h('p', {}, lupeLabelText(r.attempt.answer)));
+    if (i === 4 && r.proof) body.append(h('p', {}, `Squash ${r.proof.plantId} grew ${r.proof.childLook} young fruit; its mother, Squash ${r.proof.motherId}, grew ${r.proof.motherLook} fruit. The food bank gets squash.`));
+  }
+  return h('article', { class: `card req${complete ? ' done' : ''}` }, h('div', { class: 'portrait', svg: portrait(R.who, PORTRAIT_LABEL[R.who]) }), body);
+}
+
+// ------------------------------------------------------------------ library
+
+export function libraryView(ctx) {
+  const s = ctx.session.state;
+  const wrap = h('div', { class: 'stack' }, h('h1', {}, 'Library'), h('p', {}, 'Nine optional discovery pages, three for each crop. They open from your own observations and experiments.'));
+  for (const crop of CROPS) {
+    const pages = h('div', { class: 'pages' });
+    LIBRARY.filter(l => l.crop === crop).forEach((page, k) => {
+      const d = s.library[(crop - 1) * 3 + k];
+      if (!d) { pages.append(h('article', { class: 'card page locked' }, h('h3', {}, 'Not discovered yet'), h('p', { class: 'small' }, LIBRARY_HINTS[page.kind]))); return; }
+      const subject = getPlant(s, d.plantId);
+      const evidence = page.kind === 'strong' ? evidenceText({ evidence: d.evidence }) : null;
+      pages.append(h('article', { class: 'card page' }, h('h3', {}, page.title), h('p', {}, page.body),
+        h('p', { class: 'small muted' }, `Found with ${CROP_NAME[crop]} ${d.plantId}${subject ? '' : ' (older history not kept)'} · ${LOOK_TEXT[d.look].long}.`),
+        evidence ? h('p', { class: 'small' }, evidence) : null));
+    });
+    wrap.append(h('section', { 'aria-label': `${CROP_NAME[crop]} pages` }, h('h2', {}, `${CROP_NAME[crop]}${s.unlocked[crop - 1] ? '' : ' (locked)'}`), pages));
+  }
+  wrap.append(h('h2', {}, 'Story cards'), h('p', { class: 'draft' }, STORY_STATUS));
+  const cards = h('div', { class: 'pages' });
+  STORIES.forEach((st, k) => {
+    cards.append(s.stories[k]
+      ? h('article', { class: 'card page' }, h('h3', {}, st.title), makeButton(ctx, `Read: ${st.title}`, () => ctx.story(k), { key: `story-${k}`, always: true }))
+      : h('article', { class: 'card page locked' }, h('h3', {}, 'Story card locked'), h('p', { class: 'small' }, st.unlock)));
+  });
+  wrap.append(cards);
+  return wrap;
+}
+
+// ------------------------------------------------------------------ settings
+
+export function settingsView(ctx) {
+  const s = ctx.session.state;
+  const set = s.profile.settings;
+  const ro = ctx.session.mode === 'readonly';
+  const wrap = h('div', { class: 'stack' }, h('h1', {}, 'Settings'));
+  const range = (key, label) => {
+    const id = `set-${key}`;
+    const input = h('input', { type: 'range', id, min: '0', max: '100', step: '10', value: String(set[key]), disabled: ro });
+    input.addEventListener('change', () => ctx.setSetting(key, Number(input.value)));
+    return h('label', { for: id }, `${label}: ${set[key]}%`, input);
+  };
+  const toggle = (key, label) => makeButton(ctx, `${label}: ${set[key] ? 'on' : 'off'}`, () => ctx.setSetting(key, !set[key]), { pressed: set[key], key: `set-${key}` });
+  const textSel = h('select', { id: 'set-text', disabled: ro }, [100, 125, 150, 175, 200].map(v => h('option', { value: String(v), selected: v === set.text }, `${v}%`)));
+  textSel.addEventListener('change', () => ctx.setSetting('text', Number(textSel.value)));
+  wrap.append(h('section', { class: 'card stack', 'aria-label': 'Sound and display' }, h('h2', {}, 'Sound and display'),
+    range('music', 'Music'), range('effects', 'Sound effects'),
+    h('label', { for: 'set-text' }, 'Text size', textSel),
+    h('div', { class: 'row' }, toggle('reducedMotion', 'Reduced motion'), toggle('colorblind', 'Extra patterns for colors'), toggle('readAloud', 'Read aloud'),
+      makeButton(ctx, `Garden view: ${set.gardenView === 'grid' ? 'pictures' : 'list'}`, () => ctx.setSetting('gardenView', set.gardenView === 'grid' ? 'list' : 'grid'), { key: 'set-view' })),
+    ctx.reader.available ? null : h('p', { class: 'small muted' }, 'Read aloud is not available in this browser.')));
+  // profile
+  const nameSel = h('select', { id: 'set-name', disabled: ro }, PROFILE_NAMES.map((n, k) => h('option', { value: String(k + 1), selected: k + 1 === s.profile.labelPreset }, n)));
+  nameSel.addEventListener('change', () => ctx.act('setProfile', { labelPreset: Number(nameSel.value), iconPreset: s.profile.iconPreset }));
+  wrap.append(h('section', { class: 'card stack', 'aria-label': 'Profile' }, h('h2', {}, 'Profile'),
+    h('label', { for: 'set-name' }, 'Profile name', nameSel),
+    h('div', { class: 'row' },
+      makeButton(ctx, s.security.kind === 'pin' ? 'Change PIN' : 'Set a PIN', () => ctx.pinSetup(), { key: 'pin-set' }),
+      s.security.kind === 'pin' ? makeButton(ctx, 'Remove PIN', () => ctx.pinRemove(), { key: 'pin-remove' }) : null,
+      makeButton(ctx, 'Switch profile', () => ctx.switchProfile(), { key: 'switch', always: true })),
+    h('p', { class: 'small muted' }, 'A PIN is a casual lock for this game on a shared device. It is not encryption or strong security.')));
+  wrap.append(h('section', { class: 'card stack', 'aria-label': 'Backups' }, h('h2', {}, 'Backups'),
+    h('p', {}, 'Your progress lives only in this browser. Download a backup file to keep it safe, move it to another device, or restore it after browser data is cleared.'),
+    h('div', { class: 'row' },
+      makeButton(ctx, 'Download save backup', () => ctx.downloadBackup(), { cls: 'primary', key: 'backup-download', always: true }),
+      makeButton(ctx, 'Share backup', () => ctx.shareBackup(), { key: 'backup-share', always: true }),
+      makeButton(ctx, 'Copy Save Code', () => ctx.copyBackup(), { key: 'backup-copy', always: true })),
+    h('div', { class: 'row' },
+      makeButton(ctx, 'Restore backup from file', () => ctx.restoreFromFile(), { key: 'restore-file', always: true }),
+      makeButton(ctx, 'Paste a Save Code', () => ctx.pasteCode(), { key: 'restore-paste', always: true }))));
+  wrap.append(h('section', { class: 'card stack', 'aria-label': 'Offline and updates' }, h('h2', {}, 'Offline and updates'),
+    h('p', {}, ctx.ui.offline === 'yes' ? 'Available offline: every game file is stored on this device.' : ctx.ui.offline === 'none' ? 'Offline play is not available when the game is opened this way.' : 'Not yet available offline. Keep the game open while it finishes storing its files.'),
+    ctx.ui.update ? makeButton(ctx, 'Install the waiting update', () => ctx.applyUpdate(), { key: 'update', always: true }) : h('p', { class: 'small muted' }, 'No update waiting. Updates never install in the middle of play; you choose when.')));
+  wrap.append(h('section', { class: 'card stack', 'aria-label': 'Privacy and about' }, h('h2', {}, 'Privacy and about'),
+    h('p', {}, 'Seedkeepers keeps your progress only in this browser on this device. It has no accounts, ads, tracking, chat, camera or microphone, and it makes no network requests except loading its own files. Backups and Seed Codes leave the device only when you save or share them yourself.'),
+    h('p', {}, h('span', { class: 'badge test' }, 'Test candidate'), ' This is an unreleased test build. Story cards are drafts awaiting review, and character scenes have not yet had community review.'),
+    h('p', { class: 'small muted' }, 'Genetics model: corn Su1/su1-Ref (kernel type), beans Fin/fin (growth habit), squash L-2/l-2 (young fruit shade) in fixed teaching backgrounds. Keeping the young shade through maturity is a display simplification. No mutation.')));
+  return wrap;
+}

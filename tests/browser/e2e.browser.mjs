@@ -1,0 +1,557 @@
+// End-to-end checks of the playable game in real headless Chromium (Playwright).
+// Usage: node tests/browser/e2e.browser.mjs [filter]
+import { createRequire } from 'node:module';
+import { mkdtemp, writeFile, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+import { startServer } from './server.mjs';
+import { playFullGame } from '../bot.js';
+import { encodeSave } from '../../site/js/save/savecode.js';
+import { isRipe } from '../../site/js/core/engine.js';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const SITE = join(import.meta.dirname, '..', '..', 'site');
+const filter = process.argv[2] || '';
+const tmp = await mkdtemp(join(tmpdir(), 'sk-e2e-'));
+
+// ---------------------------------------------------------------- fixtures from real engine play
+const fixtures = {};
+{
+  let r4 = null, r5 = null, end = null;
+  playFullGame(20261025, s => {
+    if (!r4 && s.requests[3].status === 'available' && s.requests[3].attempt && s.requests[3].attempt.eligible && s.requests[3].attempt.observed > 0) r4 = structuredClone(s);
+    if (!r5 && s.requests[4].status === 'available' && s.waterUsed === 0) {
+      const k = s.plots.findIndex(pl => {
+        if (!pl || !pl.pollination || pl.pollination.ticks !== 0) return false;
+        const p = s.plants.find(x => x.id === pl.plantId);
+        const m = s.plants.find(x => x.id === p.motherId);
+        return p.crop === 3 && p.origin === 'bred' && m && m.observed && (m.look === 'light') === (p.genotype[0] === 1) && !isRipe(pl, p);
+      });
+      if (k >= 0) r5 = structuredClone(s);
+    }
+    end = s;
+  });
+  fixtures.r4 = join(tmp, 'r4.txt'); await writeFile(fixtures.r4, encodeSave(r4));
+  fixtures.r5 = join(tmp, 'r5.txt'); await writeFile(fixtures.r5, encodeSave(r5));
+  fixtures.end = join(tmp, 'end.txt'); await writeFile(fixtures.end, encodeSave(end));
+  fixtures.garbage = join(tmp, 'garbage.txt'); await writeFile(fixtures.garbage, 'hello, this is not a save');
+  const code = encodeSave(r4);
+  const k = 40;
+  fixtures.tampered = join(tmp, 'tampered.txt'); await writeFile(fixtures.tampered, code.slice(0, k) + (code[k] === 'A' ? 'B' : 'A') + code.slice(k + 1));
+}
+
+// ---------------------------------------------------------------- runner
+const results = [];
+const browser = await chromium.launch();
+async function check(name, f) {
+  if (filter && !name.includes(filter)) return;
+  const t0 = Date.now();
+  try { await f(); results.push(['PASS', name, `${Date.now() - t0}ms`]); }
+  catch (e) { results.push(['FAIL', name, e.message.split('\n').slice(0, 6).join(' | ')]); }
+}
+
+async function context(opts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 }, acceptDownloads: true, ...opts });
+  ctx.setDefaultTimeout(10000);
+  ctx.errors = [];
+  ctx.on('page', p => { p.on('pageerror', e => ctx.errors.push(e.message)); });
+  return ctx;
+}
+async function openPage(ctx, url) {
+  const page = await ctx.newPage();
+  page.on('pageerror', e => ctx.errors.push(e.message));
+  await page.goto(url);
+  await page.waitForSelector('main#main');
+  return page;
+}
+const btn = (page, name, exact = false) => page.getByRole('button', { name, exact });
+async function newProfile(page) {
+  await btn(page, 'New profile').click();
+  await btn(page, 'Start playing').click();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+}
+async function dialogClose(page) { await page.locator('dialog[open] .dlg-actions button.ghost').click(); }
+async function skipGuide(page) {
+  await btn(page, 'Skip the guide').click();
+  await page.getByRole('dialog').getByText('Story card: Teosinte').waitFor(); // opens after skip too
+  await dialogClose(page);
+}
+async function state(page) { return page.evaluate(() => globalThis.__seedkeepers.session.state); }
+async function restoreFile(page, file) {
+  const chooser = page.waitForEvent('filechooser');
+  await btn(page, 'Restore backup from file').click();
+  await (await chooser).setFiles(file);
+}
+async function noErrors(ctx) { assert.deepEqual(ctx.errors, [], 'no page errors'); }
+
+const srv = await startServer({ root: SITE });
+
+await check('tutorial through the interface reproduces the guided result and opens the story', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  await btn(page, 'Start the guide').click();
+  // use the plot panel for the first step, the guide button for the second
+  await page.locator('[data-key="plot-1"]').click();
+  await btn(page, 'Collect pollen', true).click();
+  await btn(page, /Put Field pollen on the Sweet ear/).click();
+  assert.equal((await state(page)).tutorial, 'f1');
+  await btn(page, 'Next morning').first().click();
+  await btn(page, 'Next morning').first().click();
+  await btn(page, /Harvest the Sweet ear/).click();
+  await page.getByRole('dialog').getByText('48 kernels: 48 smooth').waitFor();
+  await dialogClose(page);
+  const guide = await page.locator('#guide-text').textContent();
+  assert.match(guide, /selected draw/, 'guided example labeled before the reveal');
+  await btn(page, 'Plant three F1 kernels').click();
+  for (let k = 0; k < 5; k++) await btn(page, 'Next morning').first().click();
+  await btn(page, 'Harvest all ready').first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByText('It was hiding!').waitFor();
+  const text = await dlg.textContent();
+  for (const n of ['11 wrinkled', '13 wrinkled', '9 wrinkled', '33 of these 144', '22.92%']) assert.ok(text.includes(n), n);
+  await dialogClose(page);
+  await page.getByRole('dialog').getByText('Story card: Teosinte').waitFor();
+  assert.match(await page.getByRole('dialog').textContent(), /review required/);
+  await dialogClose(page);
+  const s = await state(page);
+  assert.equal(s.tutorial, 'complete');
+  assert.equal(s.morning, 7);
+  assert.ok(s.lots.every(l => l.revealed), 'reveal acknowledged');
+  await btn(page, /^Requests/).click();
+  await page.getByText('Cornmeal for the food bank').waitFor();
+  // Request 1 and 3 through the donation dialog
+  await btn(page, 'Donate kernels').first().click();
+  const inputs = page.locator('dialog[open] input[type=number]');
+  await inputs.first().fill('12');
+  await page.locator('dialog[open]').getByRole('button', { name: 'Donate', exact: true }).click();
+  await btn(page, 'Donate kernels').first().click();
+  const w = page.locator('dialog[open] input[type=number]');
+  let left = 10;
+  for (let k = 0; k < await w.count() && left > 0; k++) {
+    const max = Number(await w.nth(k).getAttribute('max'));
+    const n = Math.min(max, left);
+    await w.nth(k).fill(String(n));
+    left -= n;
+  }
+  await page.locator('dialog[open]').getByRole('button', { name: 'Donate', exact: true }).click();
+  const s2 = await state(page);
+  assert.equal(s2.requests[0].status, 'complete');
+  assert.equal(s2.requests[2].status, 'complete');
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('skip path: starters, planting, water, mornings, harvest all, through the interface', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  await skipGuide(page);
+  await btn(page, 'Seeds', true).click();
+  await btn(page, /Field starter packet/).click();
+  await btn(page, 'Plant', true).first().click();
+  await btn(page, 'Garden', true).click();
+  await page.locator('[data-key="plot-0"]').click();
+  for (let d = 0; d < 5; d++) {
+    await btn(page, 'Water all').click();
+    await btn(page, 'Next morning').click();
+  }
+  await btn(page, /Harvest all ready \(1\)/).click();
+  await page.getByRole('dialog').getByText(/48 kernels/).waitFor();
+  await dialogClose(page);
+  const s = await state(page);
+  assert.equal(s.harvests[0], 1);
+  assert.equal(s.plots[0], null);
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('download backup, clear browser data, restore from file, reload', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  await skipGuide(page);
+  await btn(page, 'Seeds', true).click();
+  await btn(page, /Sweet starter packet/).click();
+  await btn(page, 'Settings', true).click();
+  const dl = page.waitForEvent('download');
+  await btn(page, 'Download save backup').click();
+  const download = await dl;
+  assert.match(download.suggestedFilename(), /^Seedkeepers backup .+\.txt$/);
+  const file = join(tmp, 'download.txt');
+  await download.saveAs(file);
+  const before = await state(page);
+  assert.ok((await readFile(file, 'utf8')).startsWith('SKSAVE1.'));
+  await ctx.close();
+  // fresh context = cleared browser data
+  const ctx2 = await context();
+  const p2 = await openPage(ctx2, srv.url);
+  assert.equal(await p2.evaluate(() => localStorage.length), 0);
+  await restoreFile(p2, file);
+  await p2.getByRole('dialog').getByText(/morning 0/).waitFor();
+  await btn(p2, 'Restore as a new profile').click();
+  await p2.getByRole('navigation', { name: 'Sections' }).waitFor();
+  const after = await state(p2);
+  assert.deepEqual(after, before, 'restored state is identical');
+  await p2.reload();
+  await p2.getByRole('navigation', { name: 'Sections' }).waitFor();
+  assert.deepEqual(await state(p2), before, 'survives reload');
+  await noErrors(ctx2);
+  await ctx2.close();
+});
+
+await check('malformed and tampered backups are refused and change nothing', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  for (const f of [fixtures.garbage, fixtures.tampered]) {
+    await restoreFile(page, f);
+    const d = page.getByRole('dialog');
+    await d.getByText("This backup can't be used").waitFor();
+    assert.match(await d.textContent(), /Nothing was changed/);
+    await dialogClose(page);
+  }
+  await btn(page, 'Paste a Save Code').click();
+  await page.locator('#paste-code').fill('SKSAVE1.abc');
+  await btn(page, 'Continue').click();
+  await page.getByRole('dialog').getByText("This backup can't be used").waitFor();
+  await dialogClose(page);
+  assert.equal(await page.evaluate(() => localStorage.length), 0, 'no profile created');
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('later progression: answer Lupe (request 4) from a restored mid-game save', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await restoreFile(page, fixtures.r4);
+  await btn(page, 'Restore as a new profile').click();
+  await btn(page, /^Requests/).click();
+  await btn(page, 'Give your answer').click();
+  const s = await state(page);
+  const a = s.requests[3].attempt;
+  const right = a.recessives > 0 ? 'It carries the recessive allele' : "We can't tell yet";
+  const wrong = a.recessives > 0 ? "We can't tell yet" : 'It carries the recessive allele';
+  await page.locator('dialog[open]').getByRole('button', { name: wrong }).click();
+  assert.equal((await state(page)).requests[3].status, 'available', 'inaccurate answer refused');
+  await page.locator('dialog[open]').getByRole('button', { name: right }).click();
+  await page.getByRole('dialog').getByText('Request finished').waitFor();
+  assert.equal((await state(page)).requests[3].status, 'complete');
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('later progression: squash surprise completes through Next morning', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await restoreFile(page, fixtures.r5);
+  await btn(page, 'Restore as a new profile').click();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  for (let k = 0; k < 2 && (await state(page)).requests[4].status !== 'complete'; k++) {
+    if (await btn(page, 'Water all').isEnabled()) await btn(page, 'Water all').click();
+    await btn(page, 'Next morning').click();
+  }
+  const s = await state(page);
+  assert.equal(s.requests[4].status, 'complete');
+  await btn(page, /^Requests/).click();
+  await page.getByText(/grew dark young fruit|grew light young fruit|The food bank gets squash/).first().waitFor();
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('finished game: Library shows nine pages and three draft story cards', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await restoreFile(page, fixtures.end);
+  await btn(page, 'Restore as a new profile').click();
+  await btn(page, 'Library', true).click();
+  assert.equal(await page.locator('article.page.locked').count(), 0);
+  assert.equal(await page.locator('article.page').count(), 12);
+  await btn(page, 'Read: George Washington Carver').click();
+  assert.match(await page.getByRole('dialog').textContent(), /Draft story card: review required/);
+  await dialogClose(page);
+  await btn(page, /^Requests/).click();
+  await page.getByText('All five requests are finished. Your garden is still yours to explore.').waitFor();
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('damaged save: set aside and recovered from an earlier copy through the interface', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  await skipGuide(page);
+  await btn(page, 'Seeds', true).click();
+  await btn(page, /Field starter packet/).click();
+  await page.waitForTimeout(1200);
+  await btn(page, /Sweet starter packet/).click();
+  await page.waitForTimeout(1200);
+  const id = await page.evaluate(() => globalThis.__seedkeepers.session.profileId);
+  await page.evaluate(() => globalThis.__seedkeepers.session.close());
+  const earlierMorningKey = await page.evaluate(id => JSON.parse(localStorage.getItem(`seedkeepers:${id}:previous`)).localRevision, id);
+  await page.evaluate(id => localStorage.setItem(`seedkeepers:${id}:current`, '{"damaged":true}'), id);
+  await page.reload();
+  await page.getByText("This profile's latest save can't be read.").waitFor();
+  await btn(page, 'See recovery options').click();
+  await btn(page, /Restore the earlier copy/).click();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  assert.equal(await page.evaluate(id => localStorage.getItem(`seedkeepers:${id}:broken`), id), '{"damaged":true}', 'damaged copy kept');
+  const restoredRev = await page.evaluate(() => globalThis.__seedkeepers.session.localRevision);
+  assert.ok(restoredRev > earlierMorningKey, 'restored copy saved as a newer revision');
+  assert.equal(await page.evaluate(id => localStorage.getItem(`seedkeepers:${id}:current`).includes('damaged'), id), false);
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('PIN: set, reload to the PIN gate, wrong then right; protected backup asks the original PIN', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  await skipGuide(page);
+  await btn(page, 'Settings', true).click();
+  await btn(page, 'Set a PIN').click();
+  await page.locator('#pin-new').fill('2468');
+  await page.locator('#pin-new2').fill('2468');
+  await btn(page, 'Save PIN').click();
+  await page.waitForTimeout(1200);
+  const dl = page.waitForEvent('download');
+  await btn(page, 'Download save backup').click();
+  const file = join(tmp, 'protected.txt');
+  await (await dl).saveAs(file);
+  await page.reload();
+  await page.locator('#gate-pin').waitFor();
+  assert.equal(await page.getByRole('navigation', { name: 'Sections' }).count(), 0, 'no gameplay before PIN');
+  await page.locator('#gate-pin').fill('1111');
+  await btn(page, 'Unlock').click();
+  await page.getByRole('alert').getByText("That PIN doesn't match.").waitFor();
+  await page.locator('#gate-pin').fill('2468');
+  await btn(page, 'Unlock').click();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  await ctx.close();
+  const ctx2 = await context();
+  const p2 = await openPage(ctx2, srv.url);
+  await restoreFile(p2, file);
+  await p2.locator('#import-pin').fill('0000');
+  await btn(p2, 'Open backup').click();
+  await p2.getByRole('alert').getByText('Enter the original PIN to open this backup.').waitFor();
+  await p2.locator('#import-pin').fill('2468');
+  await btn(p2, 'Open backup').click();
+  await p2.getByRole('dialog').getByText(/PIN-protected/).waitFor();
+  await btn(p2, 'Restore as a new profile').click();
+  await p2.getByRole('navigation', { name: 'Sections' }).waitFor();
+  assert.equal((await state(p2)).security.kind, 'pin', 'new profile inherits protection');
+  await noErrors(ctx2);
+  await ctx2.close();
+});
+
+await check('storage failure: progress kept in memory, failure shown, backup offered', async () => {
+  const ctx = await context();
+  await ctx.addInitScript(() => {
+    const orig = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (globalThis.__failSaves && k.endsWith(':current')) { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; }
+      return orig.call(this, k, v);
+    };
+  });
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  await skipGuide(page);
+  await page.evaluate(() => { globalThis.__failSaves = true; });
+  await btn(page, 'Seeds', true).click();
+  await btn(page, /Field starter packet/).click();
+  await page.getByText("Your latest progress couldn't be saved here").waitFor({ timeout: 4000 });
+  assert.equal((await state(page)).lots.length, 1, 'RAM progress intact');
+  await btn(page, 'Download backup').first().waitFor();
+  await page.evaluate(() => { globalThis.__failSaves = false; });
+  await btn(page, /Sweet starter packet/).click();
+  await page.waitForTimeout(1200);
+  assert.equal(await page.getByText("Your latest progress couldn't be saved here").count(), 0, 'recovers once saving works');
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('no usable storage: unsaved play with the notice and backup still available', async () => {
+  const ctx = await context();
+  await ctx.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }); });
+  const page = await openPage(ctx, srv.url);
+  await page.getByText("Progress isn't being saved in this browser. You can keep playing and export a backup.").first().waitFor();
+  await btn(page, 'Play without saving').click();
+  await btn(page, 'Start playing').click();
+  await skipGuide(page);
+  await btn(page, 'Settings', true).click();
+  const dl = page.waitForEvent('download');
+  await btn(page, 'Download save backup').click();
+  assert.match((await dl).suggestedFilename(), /\.txt$/);
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('second tab is read-only until it takes over', async () => {
+  const ctx = await context();
+  const a = await openPage(ctx, srv.url);
+  await newProfile(a);
+  await skipGuide(a);
+  const b = await openPage(ctx, srv.url);
+  await b.locator('.notice').getByText('This profile is open in another tab. This tab is read-only.').waitFor();
+  assert.equal(await btn(b, 'Next morning').isDisabled(), true, 'actions disabled');
+  await btn(b, 'Use this tab instead').click();
+  await b.getByText('This tab is now in control.').first().waitFor();
+  assert.equal(await btn(b, 'Next morning').isDisabled(), false);
+  await a.locator('.notice').getByText('This profile is open in another tab. This tab is read-only.').waitFor();
+  await btn(b, 'Next morning').click();
+  assert.equal((await state(b)).morning, 1);
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('stale dialog action is refused and changes nothing', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  await skipGuide(page);
+  await btn(page, 'Seeds', true).click();
+  await btn(page, /Field starter packet/).click();
+  await btn(page, 'Compost', true).click();
+  // something else changes the game while the dialog is open (e.g. another input path)
+  await page.evaluate(() => { const s = globalThis.__seedkeepers.session; s.dispatch(s.gesture(), { type: 'takeStarter', crop: 1, line: 'recessive' }); });
+  await page.locator('dialog[open]').getByRole('button', { name: 'Compost lot' }).click();
+  await page.getByText(/out of date\. Nothing was changed\./).first().waitFor();
+  assert.equal((await state(page)).lots.length, 2);
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('keyboard: arrow keys move between plots, dialogs close with Escape and focus returns', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  await skipGuide(page);
+  await page.locator('[data-key="plot-0"]').focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.key), 'plot-1');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.key), 'plot-4');
+  await page.keyboard.press('Enter');
+  await page.getByRole('heading', { name: 'Plot 5: empty' }).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.key), 'plot-4', 'focus kept after re-render');
+  await page.locator('[data-key="what"]').focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog', { name: 'What was I doing?' }).waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.key), 'what', 'focus restored to opener');
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('accessibility basics: names for every button, labeled images, list view, live announcements', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  await skipGuide(page);
+  for (const tab of ['Garden', 'Seeds', 'Requests', 'Library', 'Settings']) {
+    await page.locator(`[data-key="tab-${tab.toLowerCase()}"]`).click();
+    const unnamed = await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => !(b.getAttribute('aria-label') || b.textContent).trim()).length);
+    assert.equal(unnamed, 0, `${tab}: unnamed buttons`);
+    const badSvg = await page.evaluate(() => [...document.querySelectorAll('svg')].filter(s => s.getAttribute('aria-hidden') !== 'true' && !s.getAttribute('aria-label') && !s.closest('[aria-label]')).length);
+    assert.equal(badSvg, 0, `${tab}: unlabeled images`);
+    const unlabeled = await page.evaluate(() => [...document.querySelectorAll('input, select, textarea')].filter(el => !el.getAttribute('aria-label') && !(el.id && document.querySelector(`label[for="${el.id}"]`))).length);
+    assert.equal(unlabeled, 0, `${tab}: unlabeled inputs`);
+    const small = await page.evaluate(() => [...document.querySelectorAll('main button, nav button')].filter(b => { const r = b.getBoundingClientRect(); return r.width && (r.height < 44 || r.width < 44); }).length);
+    assert.equal(small, 0, `${tab}: buttons smaller than 44px`);
+  }
+  await btn(page, 'Garden', true).click();
+  await btn(page, 'List view').click();
+  await page.getByRole('table').waitFor();
+  assert.equal(await page.locator('table.garden-list tbody tr').count(), 9);
+  await btn(page, 'Seeds', true).click();
+  await btn(page, /Field starter packet/).click();
+  await page.waitForTimeout(100);
+  assert.ok((await page.locator('#live').textContent()) !== null);
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('phone width at 200% text: no horizontal scrolling; reduced motion and patterns toggle', async () => {
+  const ctx = await context({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  await btn(page, 'Skip the guide').tap();
+  await page.locator('dialog[open] .dlg-actions button.ghost').tap();
+  await btn(page, 'Settings', true).tap();
+  await page.locator('#set-text').selectOption('200');
+  await btn(page, /Reduced motion: off/).tap();
+  await btn(page, /Extra patterns for colors: off/).tap();
+  assert.equal(await page.evaluate(() => document.documentElement.style.fontSize), '200%');
+  assert.ok(await page.evaluate(() => document.documentElement.classList.contains('reduced-motion')));
+  for (const tab of ['Garden', 'Seeds', 'Requests', 'Library', 'Settings']) {
+    await page.locator(`[data-key="tab-${tab.toLowerCase()}"]`).tap();
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(over <= 1, `${tab}: horizontal overflow ${over}px`);
+  }
+  await btn(page, 'Garden', true).tap();
+  await page.locator('[data-key="plot-2"]').tap();
+  await page.getByRole('heading', { name: 'Plot 3: empty' }).waitFor();
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await srv.close();
+
+// ---------------------------------------------------------------- offline, subfolder hosting, deferred update
+const sub = await startServer({ root: SITE, prefix: '/games/seedkeepers/' });
+await check('subfolder hosting, complete offline caching, offline reopen', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, sub.url);
+  await newProfile(page);
+  await skipGuide(page);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
+  assert.ok(scope.endsWith('/games/seedkeepers/'), `scope ${scope}`);
+  await page.reload();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await btn(page, 'Settings', true).click();
+  await page.getByText('Available offline: every game file is stored on this device.').waitFor({ timeout: 10000 });
+  await ctx.setOffline(true);
+  await page.reload();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  assert.equal((await state(page)).tutorial, 'skipped', 'game reopens offline with saved progress');
+  await ctx.setOffline(false);
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('deferred update: waits for the player, then installs and reloads', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, sub.url);
+  await newProfile(page);
+  await skipGuide(page);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  const original = await readFile(join(SITE, 'sw.js'), 'utf8');
+  sub.overrides['/games/seedkeepers/sw.js'] = original.replace(/const VERSION = '([^']+)'/, "const VERSION = '$1-next'");
+  await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+  await page.getByText('An update is ready. It installs only when you choose.').waitFor({ timeout: 10000 });
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => performance.getEntriesByType('navigation').length), 1);
+  const morning = (await state(page)).morning;
+  await btn(page, 'Next morning').click();
+  const nav = page.waitForEvent('load');
+  await btn(page, 'Update now').click();
+  await nav;
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  assert.equal((await state(page)).morning, morning + 1, 'progress saved before the update');
+  const v = await page.evaluate(() => new Promise(res => { const ch = new MessageChannel(); ch.port1.onmessage = e => res(e.data.version); navigator.serviceWorker.controller.postMessage({ type: 'status' }, [ch.port2]); }));
+  assert.match(v, /-next$/);
+  delete sub.overrides['/games/seedkeepers/sw.js'];
+  await noErrors(ctx);
+  await ctx.close();
+});
+await sub.close();
+await browser.close();
+
+for (const r of results) console.log(r.join('  '));
+const failed = results.filter(r => r[0] === 'FAIL').length;
+console.log(`e2e browser checks: ${results.length - failed} passed, ${failed} failed (headless desktop Chromium; touch/phone runs are emulation)`);
+process.exit(failed ? 1 : 0);
