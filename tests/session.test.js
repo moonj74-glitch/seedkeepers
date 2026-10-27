@@ -20,6 +20,73 @@ function env(overrides = {}) {
 const act = (s, type, args = {}) => s.dispatch(s.gesture(), { type, ...args });
 const tick = () => new Promise(r => setTimeout(r, 0));
 
+test('a delayed correct PIN cannot unlock a different profile or a replaced view', async () => {
+  for (const change of ['profile', 'view', 'closed']) {
+    const { make } = env();
+    const s = make();
+    await s.newProfile();
+    await s.setPin(s.gesture(), '1234'); s.flush();
+    const a = s.profileId;
+    await s.newProfile();
+    await s.setPin(s.gesture(), '5678'); s.flush();
+    const b = s.profileId;
+    await s.openProfile(a);
+    let release;
+    const gate = new Promise(r => { release = r; });
+    s.cryptoImpl = { getRandomValues: a => webcrypto.getRandomValues(a), subtle: {
+      importKey: (...args) => webcrypto.subtle.importKey(...args),
+      deriveBits: async (...args) => { await gate; return webcrypto.subtle.deriveBits(...args); },
+    } };
+    const pending = s.unlock('1234');
+    if (change === 'profile') await s.openProfile(b);
+    else if (change === 'view') s.newView();
+    else s.close();
+    release();
+    assert.equal((await pending).code, 'stale');
+    assert.equal(s.locked, true);
+    assert.equal(s.exportSaveCode().ok, false);
+    s.close();
+  }
+});
+
+test('delayed takeover releases the acquired old lock and preserves the newer dirty profile', async () => {
+  const { deps, make } = env({ channels: null });
+  const owner = make(); await owner.newProfile();
+  const a = owner.profileId;
+  const s = make(); await s.openProfile(a);
+  const pending = s.requestTakeover();
+  await s.newProfile();
+  const b = s.profileId, bLock = s._lock;
+  act(s, 'skipTutorial');
+  assert.equal(s.dirty, true);
+  owner.close();
+  assert.equal((await pending).code, 'stale');
+  await tick();
+  assert.equal(s.profileId, b);
+  assert.equal(s._lock, bLock);
+  assert.equal(s.dirty, true);
+  assert.equal(deps.locks.held.has(`seedkeepers:${a}`), false);
+  assert.equal(deps.locks.held.has(`seedkeepers:${b}`), true);
+  s.close();
+});
+
+test('takeover channel reply after switching profiles never requests old authority', async () => {
+  const { make } = env({ channels: null });
+  const owner = make(); await owner.newProfile();
+  const s = make(); await s.openProfile(owner.profileId);
+  let nonce;
+  const ch = { onmessage: null, postMessage: m => { nonce = m.nonce; }, close() {} };
+  s.channels = () => ch;
+  const pending = s.requestTakeover();
+  s.channels = null;
+  await s.newProfile();
+  const b = s.profileId, lock = s._lock;
+  ch.onmessage({ data: { nonce, type: 'takeover-released' } });
+  assert.equal((await pending).code, 'stale');
+  assert.equal(s.profileId, b); assert.equal(s._lock, lock);
+  owner.close(); s.close();
+});
+
 test('new profile: persistent mode, verified save, index entry, opening snapshot', async () => {
   const { deps, timers, make } = env();
   const s = make();

@@ -1,21 +1,15 @@
 // Real-browser checks of the phase 2 save runtime (Chromium via Playwright).
 import { createRequire } from 'node:module';
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { join, extname, normalize } from 'node:path';
+import { join } from 'node:path';
+import { startServer } from './server.mjs';
 import assert from 'node:assert/strict';
 
 // Playwright is preinstalled globally in this environment; resolve it the CommonJS way.
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const root = normalize(join(import.meta.dirname, '..', '..'));
-const types = { '.html': 'text/html', '.js': 'text/javascript' };
-const server = createServer(async (req, res) => {
-  const path = normalize(join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
-  if (!path.startsWith(root)) { res.writeHead(403).end(); return; }
-  try { res.writeHead(200, { 'content-type': types[extname(path)] || 'application/octet-stream' }).end(await readFile(path)); }
-  catch { res.writeHead(404).end(); }
-}).listen(0);
+const root = join(import.meta.dirname, '..', '..');
+const { server } = await startServer({ root, allow: rel => rel === 'tests/browser/harness.html'
+  || /^site\/js\/(core|runtime|save)\/[a-z0-9-]+\.js$/.test(rel) });
 const url = `http://127.0.0.1:${server.address().port}/tests/browser/harness.html`;
 
 const results = [];

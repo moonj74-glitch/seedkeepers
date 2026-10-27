@@ -60,7 +60,9 @@ export function decodeSave(code) {
     }
     const bytes = b64urlDecode(text0.slice(SAVE_PREFIX.length));
     if (bytes.length > MAX_ENVELOPE_BYTES) throw new FormatError('too-large', 'This save is larger than the format allows.');
-    const env = parseCanonical(fromUtf8(bytes));
+    const json = fromUtf8(bytes);
+    if (json[0] !== '{') throw new FormatError('bad-shape', 'Not a save object.');
+    const env = parseCanonical(json);
     const state = readEnvelope(env);
     return { ok: true, state, digest: env.sha256 };
   } catch (e) {

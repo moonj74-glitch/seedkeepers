@@ -3,6 +3,39 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { sha256Hex } from '../site/js/save/sha256.js';
 import { canonicalize, parseStrict, parseCanonical, b64urlEncode, b64urlDecode, fromUtf8, utf8 } from '../site/js/save/canonical.js';
+import { MAX_PARSE_NODES, MAX_PARSE_ARRAY } from '../site/js/save/canonical.js';
+import { RECORDS } from '../site/js/save/schema.js';
+
+test('parser bounds collections and text before allocating an oversized graph', () => {
+  assert.throws(() => parseCanonical('[' + '0,'.repeat(MAX_PARSE_ARRAY) + '0]'), e => e.code === 'too-large');
+  assert.throws(() => parseCanonical(JSON.stringify('x'.repeat(129))), e => e.code === 'too-large');
+  assert.throws(() => parseCanonical(canonicalize(Object.fromEntries(Array.from({ length: 33 }, (_, i) => ['k'+i, 0])))), e => e.code === 'too-large');
+  assert.deepEqual(parseCanonical('[[0,0],[0,0]]', { maxNodes: 7 }), [[0,0],[0,0]]);
+  assert.throws(() => parseCanonical('[[0,0],[0,0]]', { maxNodes: 6 }), e => e.code === 'too-large');
+  const row = '[' + '0,'.repeat(999) + '0]';
+  assert.throws(() => parseCanonical('[' + Array(1000).fill(row).join(',') + ']'), e => e.code === 'too-large');
+});
+
+test('the maximal packed schema fits the parser work budget', () => {
+  const record = name => RECORDS[name].map(([, t]) => value(t));
+  const value = t => {
+    switch (t.t) {
+      case 'arr': return Array.from({ length: t.max }, () => value(t.of));
+      case 'opt': return value(t.of);
+      case 'rec': return record(t.name);
+      case 'union': return record(t.names[t.names.length - 1]);
+      case 'tup': return t.items.map(value);
+      case 'pair': return [1, 2];
+      case 'odds': return [1, 2, 1, 4];
+      default: return 0;
+    }
+  };
+  const maximal = record('State');
+  const count = v => 1 + (Array.isArray(v) ? v.reduce((n, x) => n + count(x), 0) : 0);
+  assert.equal(count(maximal), 892597);
+  assert.ok(count(maximal) + 1000 < MAX_PARSE_NODES);
+  assert.equal(parseCanonical(canonicalize(maximal)).length, RECORDS.State.length);
+});
 
 test('sha256 matches a reference implementation across sizes', () => {
   for (const n of [0, 1, 55, 56, 63, 64, 65, 119, 120, 1000, 100003]) {

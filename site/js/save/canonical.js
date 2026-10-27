@@ -8,6 +8,11 @@ const bad = (code, msg) => { throw new FormatError(code, msg); };
 
 export const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const MAX_DEPTH = 64;
+// Packed schema ceiling: 14,199 plant rows plus 120 lots, plots and metadata.
+// Tests derive its worst-case node count from RECORDS to keep this bound honest.
+export const MAX_PARSE_NODES = 1000000;
+export const MAX_PARSE_ARRAY = 14199;
+const MAX_PARSE_KEYS = 32, MAX_PARSE_STRING = 128;
 
 function hasLoneSurrogate(s) {
   for (let i = 0; i < s.length; i++) {
@@ -47,23 +52,29 @@ export function canonicalize(v, depth = 0) {
 }
 
 // Strict parser: duplicate keys detected while parsing, unsafe keys, integers only.
-export function parseStrict(text) {
+export function parseStrict(text, { canonical = false, maxNodes = MAX_PARSE_NODES } = {}) {
   let i = 0;
+  let nodes = 0;
   const n = text.length;
   const fail = (code, msg) => bad(code, msg || `Malformed JSON at ${i}.`);
   const value = depth => {
+    if (++nodes > maxNodes) fail('too-large', 'Too many values in this save.');
     if (depth > MAX_DEPTH) fail('too-deep', 'Nesting is too deep.');
     const c = text[i];
     if (c === '{') {
       i++;
       const obj = {};
       const seen = new Set();
+      let previousKey = null;
       if (text[i] === '}') { i++; return obj; }
       for (;;) {
+        if (seen.size >= MAX_PARSE_KEYS) fail('too-large', 'Too many fields in this save.');
         if (text[i] !== '"') fail('malformed');
         const k = string();
         if (seen.has(k)) fail('duplicate-key', `Duplicate field "${k}".`);
         if (UNSAFE_KEYS.has(k)) fail('unsafe-key', 'Unsafe field name.');
+        if (canonical && previousKey !== null && previousKey >= k) fail('noncanonical', 'Fields are not in canonical order.');
+        previousKey = k;
         seen.add(k);
         if (text[i] !== ':') fail('malformed');
         i++;
@@ -78,6 +89,7 @@ export function parseStrict(text) {
       const arr = [];
       if (text[i] === ']') { i++; return arr; }
       for (;;) {
+        if (arr.length >= MAX_PARSE_ARRAY) fail('too-large', 'Too many entries in this save.');
         arr.push(value(depth + 1));
         if (text[i] === ',') { i++; continue; }
         if (text[i] === ']') { i++; return arr; }
@@ -102,9 +114,11 @@ export function parseStrict(text) {
     return v;
   };
   const string = () => {
+    const start = i;
     i++;
     let out = '';
     for (;;) {
+      if (out.length > MAX_PARSE_STRING) fail('too-large', 'A text field is too long.');
       if (i >= n) fail('malformed', 'Unterminated string.');
       const c = text.charCodeAt(i);
       if (c === 0x22) { i++; break; }
@@ -126,6 +140,7 @@ export function parseStrict(text) {
       i++;
     }
     if (hasLoneSurrogate(out)) fail('lone-surrogate', 'Text contains an invalid character.');
+    if (canonical && JSON.stringify(out) !== text.slice(start, i)) fail('noncanonical', 'Text is not in canonical form.');
     return out;
   };
   const v = value(0);
@@ -134,10 +149,9 @@ export function parseStrict(text) {
 }
 
 // Parse and require the text to already be canonical.
-export function parseCanonical(text) {
-  const v = parseStrict(text);
-  if (canonicalize(v) !== text) bad('noncanonical', 'Data is not in canonical form.');
-  return v;
+export function parseCanonical(text, options = {}) {
+  // Check canonical spelling/order during parsing, without rebuilding a second graph.
+  return parseStrict(text, { ...options, canonical: true });
 }
 
 const enc = new TextEncoder();

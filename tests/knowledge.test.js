@@ -9,6 +9,15 @@ import {
 
 // ---- pure model checks
 
+test('bounded evidence arithmetic matches exact math and handles maximum counters', () => {
+  for (let n = 0; n < 30; n++) for (let m = 0; m < 40; m++) {
+    assert.equal(isStrongEvidence(n, m), 2000n * 3n ** BigInt(m) < 2n ** BigInt(n + 2 * m));
+  }
+  assert.equal(isStrongEvidence(Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER), true);
+  assert.equal(isStrongEvidence(-1, 27), false);
+  assert.equal(isStrongEvidence(11, Infinity), false);
+});
+
 test('model: odds enumeration and reduction match the specified examples', () => {
   assert.deepEqual(conditionOdds(reduceOdds(enumerateOdds(Aa, [Aa])), DOM), [1, 2, 0, 3]);
   const nine = [Aa, aa, aa, aa, aa, aa, aa, aa, aa];
