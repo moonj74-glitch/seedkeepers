@@ -2,6 +2,7 @@
 // previous-copy rotation, opening snapshots and recovery. No multi-key transactions are claimed.
 import { FormatError, canonicalize, parseCanonical, digestOf, exactKeys } from './canonical.js';
 import { makeEnvelope, readEnvelope } from './savecode.js';
+import { readSecurityPolicy, writeSecurityPolicy, sameSecurity, POLICY_ERROR } from './security-policy.js';
 
 export const INDEX_KEY = 'seedkeepers:profiles';
 export const PROFILE_FORMAT = 'SKPROFILES1';
@@ -19,8 +20,8 @@ function put(storage, key, text) {
 
 // ---- slots
 
-export function buildSlot({ localRevision, previousRotatedAtActiveMs, savedAtMs, save }) {
-  const body = { storageFormat: 1, localRevision, previousRotatedAtActiveMs, savedAtMs, save };
+export function buildSlot({ localRevision, previousRotatedAtActiveMs, savedAtMs, save, policyRequired = false }) {
+  const body = { storageFormat: 1, localRevision, previousRotatedAtActiveMs, savedAtMs, save, ...(policyRequired ? { policyRequired: true } : {}) };
   const slot = { ...body, sha256: digestOf(body) };
   return { slot, text: canonicalize(slot) };
 }
@@ -35,7 +36,8 @@ export function readSlot(text) {
     return { status: 'unknown', text };
   }
   try {
-    exactKeys(obj, ['storageFormat', 'localRevision', 'previousRotatedAtActiveMs', 'savedAtMs', 'save', 'sha256'], 'Slot');
+    exactKeys(obj, ['storageFormat', 'localRevision', 'previousRotatedAtActiveMs', 'savedAtMs', 'save', 'sha256', ...(Object.hasOwn(obj, 'policyRequired') ? ['policyRequired'] : [])], 'Slot');
+    if (Object.hasOwn(obj, 'policyRequired') && obj.policyRequired !== true) throw new FormatError('bad-shape', 'Invalid PIN policy marker.');
     for (const k of ['localRevision', 'previousRotatedAtActiveMs', 'savedAtMs']) {
       if (!Number.isSafeInteger(obj[k]) || obj[k] < 0) throw new FormatError('bad-shape', 'Slot counters are invalid.');
     }
@@ -124,6 +126,13 @@ export function writeCurrent(storage, id, state, { now, expectedLocalRevision = 
   const cur = readSlotAt(storage, id, 'current');
   if (cur.status === 'unknown') return { status: 'blocked', error: 'A newer version of Seedkeepers saved this profile. It was left untouched.' };
   if (cur.status === 'unavailable') return { status: 'failed', error: 'Storage is not available.' };
+  let policy = readSecurityPolicy(storage, id);
+  if (policy.status === 'missing' && cur.status === 'missing') {
+    const p = writeSecurityPolicy(storage, id, state.security, { initialize: true });
+    if (!p.ok) return { status: 'failed', error: p.error };
+    policy = p;
+  }
+  if (policy.status !== 'ok' || !sameSecurity(state.security, policy.security)) return { status: 'blocked', error: POLICY_ERROR };
   if (cur.status === 'ok' && expectedLocalRevision !== null && cur.slot.localRevision !== expectedLocalRevision) {
     return { status: 'conflict', error: 'Another copy of the game saved this profile.', found: cur.slot.localRevision };
   }
@@ -139,7 +148,7 @@ export function writeCurrent(storage, id, state, { now, expectedLocalRevision = 
       if (r.ok) { rotated = true; previousRotatedAtActiveMs = state.activeMs; } else rotateError = r.error;
     }
   }
-  const { slot, text } = buildSlot({ localRevision: base + 1, previousRotatedAtActiveMs, savedAtMs: now, save });
+  const { slot, text } = buildSlot({ localRevision: base + 1, previousRotatedAtActiveMs, savedAtMs: now, save, policyRequired: true });
   const w = put(storage, slotKey(id, 'current'), text);
   if (w.ok) return { status: 'verified', localRevision: slot.localRevision, digest: slot.sha256, text, rotated, rotateError };
   if (w.uncertain) return { status: 'uncertain', error: w.error, attemptedText: text, priorText: cur.text ?? null, localRevision: slot.localRevision, digest: slot.sha256 };
@@ -176,10 +185,12 @@ export function inspectProfile(storage, id) {
 }
 
 // Replaces an unreadable current copy with a verified backup. The unreadable copy is kept under :broken.
-export function recoverFrom(storage, id, source, { now }) {
+export function recoverFrom(storage, id, source, { now, authorizedPolicy = null }) {
   const info = inspectProfile(storage, id);
   if (info.current.status === 'ok') return { status: 'not-needed' };
   if (info.current.status === 'unknown') return { status: 'blocked', error: 'A newer version saved this profile; it was left untouched.' };
+  const policy = readSecurityPolicy(storage, id);
+  if (policy.status !== 'ok' || (policy.security.kind === 'pin' && authorizedPolicy !== policy.text)) return { status: 'blocked', error: POLICY_ERROR };
   const chosen = info[source];
   if (!chosen || chosen.status !== 'ok') return { status: 'failed', error: 'That backup is not readable.' };
   if (info.current.status === 'corrupt') {
@@ -187,12 +198,14 @@ export function recoverFrom(storage, id, source, { now }) {
     if (!b.ok) return { status: 'failed', error: 'The damaged copy could not be set aside, so nothing was changed.' };
   }
   const revs = [info.previous, info.session].filter(r => r.status === 'ok').map(r => r.slot.localRevision);
+  const state = { ...chosen.state, security: policy.security };
+  if (Math.max(0, ...revs) >= Number.MAX_SAFE_INTEGER) return { status: 'blocked', error: 'The save counter is full.' };
   const { slot, text } = buildSlot({
-    localRevision: Math.max(0, ...revs) + 1, previousRotatedAtActiveMs: chosen.state.activeMs, savedAtMs: now, save: chosen.slot.save,
+    localRevision: Math.max(0, ...revs) + 1, previousRotatedAtActiveMs: chosen.state.activeMs, savedAtMs: now, save: makeEnvelope(state), policyRequired: true,
   });
   const w = put(storage, slotKey(id, 'current'), text);
   if (!w.ok) return { status: w.uncertain ? 'uncertain' : 'failed', error: w.error };
-  return { status: 'verified', state: chosen.state, localRevision: slot.localRevision, text };
+  return { status: 'verified', state, localRevision: slot.localRevision, text };
 }
 
 // Creates a profile: verified save first, then verified index registration. Success needs both.

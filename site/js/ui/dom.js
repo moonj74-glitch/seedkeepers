@@ -45,6 +45,7 @@ export function openDialog({ title, body, actions = [], onClose, wide = false, l
     h('button', { type: 'button', class: 'ghost', onclick: close }, actions.length ? 'Cancel' : 'Close'));
   dlg.append(h('h2', { id }, title), h('div', { class: 'dlg-body' }, body), bar);
   dlg.onclose = () => {
+    if (dlg.open) return; // ignore a queued close event from an older dialog
     onClose?.();
     if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
     else document.getElementById('main')?.focus();
