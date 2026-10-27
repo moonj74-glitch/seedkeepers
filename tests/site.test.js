@@ -2,6 +2,24 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
+import { startServer } from './browser/server.mjs';
+
+test('test server is loopback-only, restricted, and survives malformed request paths', async () => {
+  const s = await startServer({ root: join(import.meta.dirname, '..'), allow: p => p === 'tests/browser/harness.html'
+    || /^site\/js\/(core|runtime|save)\/[a-z0-9-]+\.js$/.test(p) });
+  try {
+    assert.equal(s.server.address().address, '127.0.0.1');
+    for (const path of ['package.json', '.git/config', 'site/js/%2e%2e/../../package.json', 'site/js/%5c..%5cpackage.json']) {
+      assert.notEqual((await fetch(s.url + path)).status, 200, path);
+    }
+    assert.equal((await fetch(s.url + '%')).status, 400);
+    const good = await fetch(s.url + 'tests/browser/harness.html');
+    assert.equal(good.status, 200);
+    assert.equal(good.headers.get('x-frame-options'), 'DENY');
+    assert.match(good.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+    assert.equal((await fetch(s.url + 'site/js/runtime/session.js')).status, 200);
+  } finally { await s.close(); }
+});
 
 const SITE = join(import.meta.dirname, '..', 'site');
 async function walk(dir) {

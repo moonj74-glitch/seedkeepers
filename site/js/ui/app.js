@@ -707,6 +707,7 @@ ctx.applyUpdate = () => {
 
 // ------------------------------------------------------------------ lifecycle
 
+if (window.self === window.top) {
 session.onChange(kind => { if (kind === 'authority' || kind === 'save') { if (!dialogOpen() || kind === 'authority') render(); } });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { session.pageHide(); sound.suspend(); }
@@ -724,3 +725,7 @@ async function boot() {
   setupServiceWorker();
 }
 boot();
+} else {
+  // Defense in depth for local previews; production still requires response headers.
+  document.body.replaceChildren(h('p', {}, 'Open Seedkeepers directly in its own tab to play.'));
+}

@@ -66,6 +66,10 @@ export function validateState(s) {
   const pid = id => need(id === null || id < s.nextPlantId, `plant reference ${id} beyond counter`);
   const bid = id => need(id < s.nextBatchId, `batch ${id} beyond counter`);
   const tutDone = s.tutorial === 'complete' || s.tutorial === 'skipped';
+  // Every observation came from a unique seed in an allocated batch (at most 48).
+  // BigInt here adds/multiplies only bounded 53-bit integers, never exponentiates.
+  const evidenceLimit = 48n * BigInt(s.nextBatchId - 1);
+  const checkEvidence = (e, what) => need(BigInt(e.n) + BigInt(e.m) <= evidenceLimit, `${what}: evidence exceeds allocated seeds`);
 
   // ---- plots and living plants
   const living = new Map();
@@ -127,6 +131,7 @@ export function validateState(s) {
   const seedKeys = new Set();
   for (const p of s.plants) {
     const w = `plant ${p.id}`;
+    checkEvidence(p.evidence, w);
     pid(p.id); bid(p.batchId);
     [p.motherId, p.fatherId, p.testParentId, ...p.possibleFathers].forEach(pid);
     const sk = `${p.batchId}:${p.ordinal}`;
@@ -260,6 +265,7 @@ export function validateState(s) {
     const crop = Math.floor(i / 3) + 1;
     const kind = ['recessive', 'carrier', 'strong'][i % 3];
     const w = `library ${i}`;
+    checkEvidence(d.evidence, w);
     pid(d.plantId);
     need(d.kind === kind && d.ownEvidence === true, `${w}: kind and own evidence`);
     need(s.unlocked[crop - 1], `${w}: crop unlocked`);

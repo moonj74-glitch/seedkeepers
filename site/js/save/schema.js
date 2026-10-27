@@ -174,6 +174,7 @@ function unpackType(type, v, path) {
     case 'opt': return v === null ? null : unpackType(type.of, v, path);
     case 'arr':
       if (!Array.isArray(v)) bad(path, 'expected a list');
+      if (type.exact ? v.length !== type.max : v.length > type.max) bad(path, 'list length out of range');
       return v.map((x, k) => unpackType(type.of, x, `${path}[${k}]`));
     case 'tup': case 'pair':
       if (!Array.isArray(v)) bad(path, 'expected a tuple');

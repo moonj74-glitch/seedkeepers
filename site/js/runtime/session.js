@@ -46,6 +46,7 @@ export class GameSession {
     this._timer = null;
     this._usedNonces = new Set();
     this._listeners = new Set();
+    this._authorityEpoch = 0;
   }
 
   onChange(f) { this._listeners.add(f); return () => this._listeners.delete(f); }
@@ -123,11 +124,23 @@ export class GameSession {
     return { ok: true };
   }
 
+  _context() {
+    return { profileId: this.profileId, activation: this.activation, viewGeneration: this.viewGeneration,
+      stateRevision: this.stateRevision, mode: this.mode, locked: this.locked,
+      security: this.state?.security, lock: this._lock, epoch: this._authorityEpoch };
+  }
+  _contextFresh(c) {
+    const now = this._context();
+    return Object.keys(c).every(k => c[k] === now[k]);
+  }
+  _staleAuthority() { return { ok: false, code: 'stale', error: 'This profile changed while the request was pending. Try again.' }; }
+
   list() { return this.storage ? listProfiles(this.storage) : { indexStatus: 'unavailable', profiles: [] }; }
 
   async openProfile(id) {
     const can = this._canSwitch();
     if (!can.ok) return can;
+    this._authorityEpoch = bump(this._authorityEpoch);
     if (this.mode === 'persistent' && this.profileId !== id) this.flush();
     if (this._lock && this._lock.idName !== id) this._releaseLock();
     const info = inspectProfile(this.storage, id);
@@ -137,7 +150,9 @@ export class GameSession {
     }
     let lock = this._lock && this._lock.idName === id ? this._lock : null;
     if (!lock && this.canPersist()) {
+      const context = this._context();
       lock = await this._acquire(id);
+      if (!this._contextFresh(context)) { if (lock) lock.release(); return this._staleAuthority(); }
       if (lock) this._lock = lock;
     }
     // re-read after acquiring authority, in case another tab saved meanwhile
@@ -153,10 +168,13 @@ export class GameSession {
     const can = this._canSwitch();
     if (!can.ok) return can;
     if (!this.canPersist()) return { ok: false, error: MESSAGES.notSaving };
+    this._authorityEpoch = bump(this._authorityEpoch);
     if (this.mode === 'persistent') this.flush();
     this._releaseLock();
     this.mode = 'none';
+    const context = this._context();
     const lock = await this._acquire(id);
+    if (!this._contextFresh(context)) { if (lock) lock.release(); return this._staleAuthority(); }
     if (!lock) return { ok: false, error: MESSAGES.readOnly };
     const r = recoverFrom(this.storage, id, source, { now: this.now() });
     if (r.status !== 'verified') { lock.release(); return { ok: false, error: r.error || 'Recovery did not finish.' }; }
@@ -176,6 +194,7 @@ export class GameSession {
   }
 
   async _createFrom(state) {
+    this._authorityEpoch = bump(this._authorityEpoch);
     if (!this.canPersist()) {
       this.flush();
       this._releaseLock();
@@ -183,7 +202,9 @@ export class GameSession {
       return { ok: true, mode: 'unsaved', notice: MESSAGES.notSaving };
     }
     const id = hex32(this.randomBytes);
+    const context = this._context();
     const lock = await this._acquire(id);
+    if (!this._contextFresh(context)) { if (lock) lock.release(); return this._staleAuthority(); }
     if (!lock) return { ok: false, error: 'Could not reserve the new profile.' };
     const r = createProfile(this.storage, state, { id, now: this.now() });
     if (r.status !== 'verified') { lock.release(); return { ok: false, code: r.status, error: r.error, id: r.id }; }
@@ -198,8 +219,11 @@ export class GameSession {
 
   async unlock(pin) {
     if (!this.locked) return { ok: true };
+    const context = this._context();
     try {
-      if (!(await checkPin(this.state.security, pin, this.cryptoImpl))) return { ok: false, error: MESSAGES.wrongPin };
+      const matches = await checkPin(context.security, pin, this.cryptoImpl);
+      if (!this._contextFresh(context)) return this._staleAuthority();
+      if (!matches) return { ok: false, error: MESSAGES.wrongPin };
     } catch (e) { return { ok: false, error: e.message }; }
     this.locked = false;
     this._emit('unlocked');
@@ -345,6 +369,8 @@ export class GameSession {
   // Secondary tab: ask the owner to save and release, then acquire and reload from storage.
   async requestTakeover({ timeoutMs = 3000 } = {}) {
     if (this.mode !== 'readonly' || !this.profileId) return { ok: false, error: 'This tab is not waiting for control.' };
+    this._authorityEpoch = bump(this._authorityEpoch);
+    const context = this._context();
     const id = this.profileId;
     if (this.channels) {
       const ch = this.channels(`seedkeepers:${id}:tabs`);
@@ -360,9 +386,11 @@ export class GameSession {
         ch.postMessage({ type: 'takeover-request', nonce });
       });
       ch.close();
+      if (!this._contextFresh(context)) return this._staleAuthority();
       if (answer === 'refused') return { ok: false, error: "The other tab couldn't save, so it kept control." };
     }
     const lock = await this._acquire(id, timeoutMs);
+    if (!this._contextFresh(context) || this._lock) { if (lock) lock.release(); return this._staleAuthority(); }
     if (!lock) return { ok: false, error: 'The other tab still has this profile open.' };
     this._lock = lock;
     const cur = inspectProfile(this.storage, id).current;
@@ -520,7 +548,7 @@ export class GameSession {
     return { ok: true, mode: 'unsaved', notice: MESSAGES.notSaving };
   }
 
-  close() { this.flush(); this._releaseLock(); }
+  close() { this._authorityEpoch = bump(this._authorityEpoch); this.flush(); this._releaseLock(); }
 
   // Leave the current profile (e.g. to switch). Refused while a save outcome is unknown.
   deactivate() {

@@ -4,18 +4,18 @@ The playable game is the `site/` folder. It is static HTML, CSS and JavaScript w
 
 ## It must be served over http or https
 
-Browsers won't run the game's modules or offline support from a file opened directly (`file://`). Any static host works.
+Browsers won't run the game's modules or offline support from a file opened directly (`file://`). Public hosting must enforce the response headers supplied in `site/_headers`. Netlify is the supported deployment target; other hosts require equivalent response-header configuration and verification before use.
 
 **On your own computer** (Python 3 is already on most Macs and Linux machines):
 
 ```
 cd site
-python3 -m http.server 8000
+python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
 Then open http://localhost:8000/ in Chrome, Edge or Safari.
 
-**On a web host:** upload the *contents* of `site/` to any folder. The game runs at the site root or in a subfolder such as `games/seedkeepers/`, because every path is relative. Offline storage is scoped to that folder only. Offline play and the service worker need https (localhost is also allowed).
+**On Netlify:** upload the *contents* of `site/`, including `_headers`. Before sharing a test build, verify the HTML response contains `Content-Security-Policy` with `frame-ancestors 'none'` and `X-Frame-Options: DENY`. Also verify the remaining `_headers` policies. A meta CSP cannot replace these response headers. The game runs at the site root or in a subfolder because every path is relative. Worker control is folder-scoped; saved profiles and cache access share the browser origin. Use a dedicated origin for the game. Offline play needs https (localhost is also allowed).
 
 **iPhone or iPad:** open the hosted https address in Safari, then Share → Add to Home Screen. Play once while online so the game can store its files. Settings will then say "Available offline".
 

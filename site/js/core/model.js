@@ -141,6 +141,10 @@ export function constrainParent(P, Q, C) {
 // Likelihood (1/2)^n * (3/4)^m strictly below 1/2000, computed exactly:
 // 3^m / 2^(n+2m) < 1/2000  <=>  2000 * 3^m < 2^(n+2m).
 export function isStrongEvidence(n, m) {
+  if (!Number.isSafeInteger(n) || !Number.isSafeInteger(m) || n < 0 || m < 0) return false;
+  // Each factor only decreases the likelihood. Above either exact threshold,
+  // the answer is already known; never exponentiate an imported large counter.
+  if (n >= 11 || m >= 27) return true;
   if (n === 0 && m === 0) return false;
   return BigInt(STRONG_THRESHOLD) * 3n ** BigInt(m) < 2n ** BigInt(n + 2 * m);
 }

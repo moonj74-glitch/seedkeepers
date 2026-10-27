@@ -7,6 +7,17 @@ import { FIELDS, RECORDS, packState } from '../site/js/save/schema.js';
 import { canonicalize, utf8, b64urlEncode, b64urlDecode, fromUtf8, digestOf, parseCanonical } from '../site/js/save/canonical.js';
 import { validateState } from '../site/js/save/validate.js';
 
+test('wrong-root wide backup and impossible evidence counters are refused', () => {
+  const wide = '[' + '0,'.repeat(20000) + '0]';
+  assert.equal(decodeSave(SAVE_PREFIX + b64urlEncode(utf8(wide))).code, 'bad-shape');
+  const e = makeEnvelope(rich());
+  const plants = e.payload.data[FIELDS.State.indexOf('plants')];
+  plants[0][FIELDS.Plant.indexOf('evidence')] = [Number.MAX_SAFE_INTEGER, 0, false];
+  const result = decodeSave(codeOf(e));
+  assert.equal(result.ok, false);
+  assert.match(result.error, /evidence exceeds allocated seeds/);
+});
+
 // A mid-game state rich in record kinds: pending pollinations, bred/jar/starter lots, attempts, Library pages.
 let RICH = null;
 const SAMPLES = [];
