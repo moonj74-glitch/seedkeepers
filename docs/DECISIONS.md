@@ -43,3 +43,33 @@ These are the places where SKv40 left room and the code had to choose. Each one 
 33. **Assets.** Art is original inline SVG. Sounds are synthesized in the browser, so there are no audio files. Text uses the device's system fonts, so there are no font files.
 34. **Characters.** Lupe and Ellie are simple original portraits. Their lines are about seeds, genetics and the requests only. No cultural, ceremonial or biographical details were invented. Community review is still pending.
 35. **Hidden truth stays hidden.** Plant art shows a trait only once it is observed. Seed-lot and plot text never reads hidden genotypes or actual fathers, and a test enforces this.
+
+## v0.1.1: polish and robustness (no change to rules or save format)
+
+36. **Scope held.** SKv40 excludes new crops, traits, characters and decorations, and the game has no levels. This round improves art, interface, help and robustness only. The simulation rules and the save format are unchanged, so v0.1.0 backups restore in v0.1.1.
+37. **Art.** Shared gradients live once in a hidden SVG. Stalks use solid colors, because SVG gradients can't paint a perfectly straight line. Kernels differ in shape as well as shade. The reveal animation lasts under one second and is off under reduced motion.
+38. **Next-step card** after the guide, built from the stored goal. It has shortcuts to Requests, Library, Seeds and Help.
+39. **Self-pollinate this ear** does the two existing actions (collect own pollen, then apply it) in one tap. Each step is still checked by the engine.
+40. **Help page**: how mornings work, crossing each crop, reading results, a plain-language glossary, backups and controls.
+41. **Seed shelf** sorting, "mark as seen", and 40 lots per page, because a full shelf rendered slowly.
+42. **Dark theme** follows the device setting. The plant art keeps its daylight sky. Contrast is checked automatically against WCAG AA in both themes.
+43. **Crash safety net.** If display code ever throws, a plain notice offers Download backup and Reload. Saved progress is untouched.
+
+## v0.1.2: story, characters and scenes (no change to rules or save format)
+
+44. **Story scenes.** Short conversations between Doña Lupe and Ellie play at real moments: a welcome, the guide's end (or skip), beans and squash unlocking, each request finishing, Library discoveries, and a finale. They're picked only from engine events and saved progress, so no new save fields were needed. Each is skippable.
+45. **Scene order.** Discoveries come first, then the guide's wrap-up, then any story card, then unlock scenes, then request scenes, with the finale last. A dialog queue keeps them from overlapping.
+46. **Replay.** The Library lists every conversation already reached, worked out from saved progress, so any of them can be replayed.
+47. **Character limits.** No new characters. Lines stay on seeds, genetics, bets, labels and the garden. A test rejects cultural, ceremonial or stereotyped terms. Ellie's wants (plant genetics, bets, her notebook) and Lupe's (honest labels, the food bank, sharing seed) come only from what the spec and requests already establish. All dialogue is marked as test-candidate copy that needs review.
+48. **Art.** Portraits have six expressions (smile, laugh, excited, thinking, surprised, skeptical) chosen per line. The garden page shows one illustrated seed-library scene that changes as requests finish, with a text caption describing it.
+
+## v0.1.3: characters in play, and illustrations (no change to rules or save format)
+
+49. **Character hints.** The next-step card shows the single most useful nudge right now, in Lupe's or Ellie's voice, built only from what the player can see. Priority: ripe plants, then crosses that must happen today, then today's protection steps, then water, then a nearly full shelf, then empty plots. The hidden-truth leak test now covers hint text.
+50. **Request quotes.** Each open request shows a line from the person asking. The text is test-candidate copy that needs review.
+51. **Illustrations.** Seed icons show only what's visible: kernel type for corn, a plain seed for beans and squash, a jar or gift mark. There are harvest close-ups, and each Library page has a diagram (two recessive copies; a dominant-looking parent with one recessive child; eleven offspring with none recessive). Story cards show places and objects only (teosinte beside corn, spotted kernels, a wagon classroom), never likenesses of real people.
+52. **Sunrise.** Next morning shows a brief sunrise wash, under one second. It never blocks input and is skipped under reduced motion.
+
+## v0.1.4: spec correction
+
+53. **Bean habit is not climbing.** SKv40 says not to call the bean types runner or climber, or tie climbing to Fin. Since v0.1.0 the art drew the indeterminate (Fin) bean twining up a pole, and v0.1.2 added the line "Some keep climbing all season". Both were deviations. The indeterminate bean is now an upright stem that keeps extending, with side flowers and a growing tip, and no pole. The line now reads "Some keep growing all season". A test now rejects climbing, runner, pole-bean and twining language anywhere in the interface code. v0.1.4 replaces v0.1.3.

@@ -4,6 +4,7 @@ import { playFullGame } from './bot.js';
 import { Game } from './helpers.js';
 import { plotStatus, lotSummary, knowledgeText, tutorialStep, goalText, harvestSummary, evidenceText, attemptText } from '../site/js/ui/text.js';
 import { DOM, Aa } from '../site/js/core/model.js';
+import { hintFor } from '../site/js/ui/story.js';
 
 // Displayed text must depend only on observable knowledge. Swap hidden truth and compare.
 function hiddenSwap(s) {
@@ -27,6 +28,8 @@ function allText(s) {
   if (s.goal === 'tutorial') out.push(tutorialStep(s).text);
   out.push(goalText(s));
   out.push(attemptText(s, 1), attemptText(s, 3));
+  const hint = hintFor(s);
+  if (hint) out.push(hint.text);
   return out.join('\n');
 }
 

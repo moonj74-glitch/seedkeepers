@@ -206,18 +206,19 @@ export const LIBRARY_HINTS = {
 export const STORIES = [
   {
     title: 'Teosinte', unlock: 'Opens when the guide ends (or is skipped).',
-    body: 'About 9,000 years ago, farmers in what is now southern Mexico began turning a wild grass called teosinte into corn. Teosinte makes a handful of seeds, each in a hard case. Over many generations of saving seed from the plants they liked best, those farmers grew larger ears with many exposed kernels.',
-    sources: ['Matsuoka et al., PNAS 2002', 'Piperno et al., PNAS 2009'],
+    body: 'About 9,000 years ago, Indigenous farmers in what is now southern Mexico began growing and selecting a wild grass called teosinte, gradually developing corn. Each tiny teosinte ear has only a few kernels, each protected by a hard case. Over many generations, farmers chose plants with larger ears and more kernels, without those hard cases. Scientists have found tiny traces of corn about 8,700 years old in Mexico\'s Central Balsas valley.',
+    sources: ['Matsuoka et al., PNAS 2002 (pubmed.ncbi.nlm.nih.gov/11983901)', 'Piperno et al., PNAS 2009 (Smithsonian repository)', 'Annals of Botany 100(5):967 (teosinte ear structure)'],
   },
   {
     title: 'Barbara McClintock', unlock: 'Opens after your first controlled experiment with an accurate interpretation.',
-    body: 'Barbara McClintock studied the colored spots and streaks on corn kernels. She found that some pieces of DNA can move to new places and switch other genes on and off. In 1983 she won the Nobel Prize in Physiology or Medicine, alone, for discovering these mobile genetic elements.',
-    sources: ['NobelPrize.org, 1983 Physiology or Medicine', 'National Academy of Sciences biographical memoir'],
+    body: 'Barbara McClintock studied colorful patches and streaks on corn kernels. She discovered that some pieces of genetic material can move to new places and affect whether nearby genes are active. In 1983 she was the sole recipient of the Nobel Prize in Physiology or Medicine, for her discovery of mobile genetic elements.',
+    sources: ['NobelPrize.org, 1983 Physiology or Medicine, Barbara McClintock facts', 'National Academy of Sciences biographical memoir'],
   },
   {
-    title: 'George Washington Carver', unlock: 'Opens after your first bean seed harvest.',
-    body: "At Tuskegee Institute in Alabama, George Washington Carver worked with farmers whose soil had been worn out by growing cotton year after year. He urged them to rotate in crops like peanuts and cowpeas, which can help rebuild soil fertility. He also brought his lessons to farms in a wagon classroom. He didn't invent peanut butter, but he published many uses for peanuts so farmers could sell what they grew.",
-    sources: ['National Park Service, George Washington Carver National Monument', 'Tuskegee University'],
+    title: 'George Washington Carver',
+    unlock: 'Opens after your first bean seed harvest.',
+    body: "At Tuskegee Institute in Alabama, George Washington Carver encouraged farmers to alternate cotton with crops such as peanuts and cowpeas, to help restore soil worn out by growing cotton year after year. Helpful bacteria around the roots of those plants make nitrogen available. He helped create a traveling classroom called the Jesup wagon, which brought practical farming lessons to rural communities. He didn't invent peanut butter, but he shared many ways to grow, cook, and use peanuts, helping farm families feed themselves and find new ways to earn money.",
+    sources: ['Tuskegee University, George Washington Carver legacy page', 'National Park Service, Tuskegee museum exhibit: the Jesup wagon', 'Carver, How to Grow the Peanut, and 105 Ways of Preparing It for Human Consumption (1916)'],
   },
 ];
 export const STORY_STATUS = 'Draft story card: review required. Not verified release text.';

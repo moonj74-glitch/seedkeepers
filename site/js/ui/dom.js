@@ -28,7 +28,7 @@ export function announce(text) {
 }
 
 // Modal dialog using <dialog>. Focus returns to the opener when it closes.
-export function openDialog({ title, body, actions = [], onClose, wide = false, labelId }) {
+export function openDialog({ title, body, actions = [], onClose, wide = false, labelId, closeLabel }) {
   const dlg = document.getElementById('dlg');
   const opener = document.activeElement;
   if (dlg.open) dlg.close();
@@ -42,13 +42,14 @@ export function openDialog({ title, body, actions = [], onClose, wide = false, l
       class: a.primary ? 'primary' : a.danger ? 'danger' : '', type: 'button', disabled: a.disabled,
       onclick: async () => { const keep = await a.onClick?.(close); if (keep !== true) close(); },
     }, a.label)),
-    h('button', { type: 'button', class: 'ghost', onclick: close }, actions.length ? 'Cancel' : 'Close'));
+    h('button', { type: 'button', class: 'ghost', onclick: close }, closeLabel || (actions.length ? 'Cancel' : 'Close')));
   dlg.append(h('h2', { id }, title), h('div', { class: 'dlg-body' }, body), bar);
   dlg.onclose = () => {
     if (dlg.open) return; // ignore a queued close event from an older dialog
     onClose?.();
     if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
     else document.getElementById('main')?.focus();
+    document.dispatchEvent(new Event('sk-dialog-closed'));
   };
   dlg.showModal();
   const first = dlg.querySelector('.dlg-body input, .dlg-body select, .dlg-body button, .dlg-actions button');

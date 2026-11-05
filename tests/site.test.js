@@ -33,7 +33,8 @@ test('the offline file list matches the site exactly (run npm run build after ed
   const listed = JSON.parse(sw.match(/const FILES = (\[[\s\S]*?\]);/)[1]);
   const actual = (await walk(SITE)).map(p => relative(SITE, p).split('\\').join('/')).filter(f => f !== 'sw.js' && f !== '_headers').sort();
   assert.deepEqual(listed.filter(f => f !== './').sort(), actual);
-  assert.match(sw, /const VERSION = '0\.1\.0-[0-9a-f]{12}'/);
+  const pkg = JSON.parse(await readFile(join(SITE, '..', 'package.json'), 'utf8'));
+  assert.ok(sw.includes(`const VERSION = '${pkg.version}-`), 'service worker version follows package.json');
 });
 
 test('every site file uses relative paths and no external network resources', async () => {

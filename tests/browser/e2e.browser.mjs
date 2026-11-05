@@ -70,10 +70,25 @@ async function newProfile(page) {
   await btn(page, 'New profile').click();
   await btn(page, 'Start playing').click();
   await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  await page.getByRole('dialog', { name: 'Welcome to the seed library garden' }).waitFor();
+  await dialogClose(page); // Skip the welcome conversation
+}
+// Closes queued dialogs one after another; returns their titles in order.
+async function closeDialogs(page) {
+  const titles = [];
+  for (let k = 0; k < 12; k++) {
+    await page.waitForTimeout(80);
+    if (!await page.locator('dialog[open]').count()) break;
+    titles.push(await page.locator('dialog[open] h2').first().textContent());
+    await dialogClose(page);
+  }
+  return titles;
 }
 async function dialogClose(page) { await page.locator('dialog[open] .dlg-actions button.ghost').click(); }
 async function skipGuide(page) {
   await btn(page, 'Skip the guide').click();
+  await page.getByRole('dialog', { name: 'Off you go' }).waitFor();
+  await dialogClose(page);
   await page.getByRole('dialog').getByText('Story card: Teosinte').waitFor(); // opens after skip too
   await dialogClose(page);
 }
@@ -112,8 +127,12 @@ await check('tutorial through the interface reproduces the guided result and ope
   const text = await dlg.textContent();
   for (const n of ['11 wrinkled', '13 wrinkled', '9 wrinkled', '33 of these 144', '22.92%']) assert.ok(text.includes(n), n);
   await dialogClose(page);
+  await page.getByRole('dialog', { name: 'What the guide showed' }).waitFor();
+  await dialogClose(page);
   await page.getByRole('dialog').getByText('Story card: Teosinte').waitFor();
   assert.match(await page.getByRole('dialog').textContent(), /review required/);
+  await dialogClose(page);
+  await page.getByRole('dialog', { name: 'The bean shelf is open' }).waitFor(); // beans unlock with the wrinkled kernels
   await dialogClose(page);
   const s = await state(page);
   assert.equal(s.tutorial, 'complete');
@@ -126,6 +145,8 @@ await check('tutorial through the interface reproduces the guided result and ope
   const inputs = page.locator('dialog[open] input[type=number]');
   await inputs.first().fill('12');
   await page.locator('dialog[open]').getByRole('button', { name: 'Donate', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Request finished: Cornmeal for the food bank' }).waitFor();
+  await closeDialogs(page);
   await btn(page, 'Donate kernels').first().click();
   const w = page.locator('dialog[open] input[type=number]');
   let left = 10;
@@ -136,6 +157,8 @@ await check('tutorial through the interface reproduces the guided result and ope
     left -= n;
   }
   await page.locator('dialog[open]').getByRole('button', { name: 'Donate', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Request finished: Harvest festival' }).waitFor();
+  await closeDialogs(page);
   const s2 = await state(page);
   assert.equal(s2.requests[0].status, 'complete');
   assert.equal(s2.requests[2].status, 'complete');
@@ -253,6 +276,8 @@ await check('later progression: squash surprise completes through Next morning',
   }
   const s = await state(page);
   assert.equal(s.requests[4].status, 'complete');
+  const titles = await closeDialogs(page);
+  assert.ok(titles.includes('Request finished: Squash surprise'), titles.join(' | '));
   await btn(page, /^Requests/).click();
   await page.getByText(/grew dark young fruit|grew light young fruit|The food bank gets squash/).first().waitFor();
   await noErrors(ctx);
@@ -299,6 +324,32 @@ await check('damaged save: set aside and recovered from an earlier copy through 
   const restoredRev = await page.evaluate(() => globalThis.__seedkeepers.session.localRevision);
   assert.ok(restoredRev > earlierMorningKey, 'restored copy saved as a newer revision');
   assert.equal(await page.evaluate(id => localStorage.getItem(`seedkeepers:${id}:current`).includes('damaged'), id), false);
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('story: the welcome conversation steps line by line with expressions, and replays from the Library', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await btn(page, 'New profile').click();
+  await btn(page, 'Start playing').click();
+  const dlg = page.getByRole('dialog', { name: 'Welcome to the seed library garden' });
+  await dlg.waitFor();
+  const seen = [];
+  for (let k = 0; k < 10; k++) {
+    seen.push(await dlg.locator('.scene-name').textContent());
+    assert.ok(await dlg.locator('.scene-who svg[role="img"]').count(), 'portrait shown');
+    const next = dlg.getByRole('button', { name: /^(Next|Done)$/ });
+    const label = await next.textContent();
+    await next.click();
+    if (label === 'Done') break;
+  }
+  assert.deepEqual([...new Set(seen)].sort(), ['Doña Lupe', 'Ellie']);
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  await btn(page, 'Library', true).click();
+  await btn(page, 'Welcome to the seed library garden').click();
+  await page.getByRole('dialog', { name: 'Welcome to the seed library garden' }).waitFor();
+  await dialogClose(page);
   await noErrors(ctx);
   await ctx.close();
 });
@@ -377,6 +428,8 @@ await check('no usable storage: unsaved play with the notice and backup still av
   await page.getByText("Progress isn't being saved in this browser. You can keep playing and export a backup.").first().waitFor();
   await btn(page, 'Play without saving').click();
   await btn(page, 'Start playing').click();
+  await page.getByRole('dialog', { name: 'Welcome to the seed library garden' }).waitFor();
+  await dialogClose(page);
   await skipGuide(page);
   await btn(page, 'Settings', true).click();
   const dl = page.waitForEvent('download');
@@ -448,7 +501,7 @@ await check('accessibility basics: names for every button, labeled images, list 
   const page = await openPage(ctx, srv.url);
   await newProfile(page);
   await skipGuide(page);
-  for (const tab of ['Garden', 'Seeds', 'Requests', 'Library', 'Settings']) {
+  for (const tab of ['Garden', 'Seeds', 'Requests', 'Library', 'Help', 'Settings']) {
     await page.locator(`[data-key="tab-${tab.toLowerCase()}"]`).click();
     const unnamed = await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => !(b.getAttribute('aria-label') || b.textContent).trim()).length);
     assert.equal(unnamed, 0, `${tab}: unnamed buttons`);
@@ -476,14 +529,14 @@ await check('phone width at 200% text: no horizontal scrolling; reduced motion a
   const page = await openPage(ctx, srv.url);
   await newProfile(page);
   await btn(page, 'Skip the guide').tap();
-  await page.locator('dialog[open] .dlg-actions button.ghost').tap();
+  await closeDialogs(page);
   await btn(page, 'Settings', true).tap();
   await page.locator('#set-text').selectOption('200');
   await btn(page, /Reduced motion: off/).tap();
   await btn(page, /Extra patterns for colors: off/).tap();
   assert.equal(await page.evaluate(() => document.documentElement.style.fontSize), '200%');
   assert.ok(await page.evaluate(() => document.documentElement.classList.contains('reduced-motion')));
-  for (const tab of ['Garden', 'Seeds', 'Requests', 'Library', 'Settings']) {
+  for (const tab of ['Garden', 'Seeds', 'Requests', 'Library', 'Help', 'Settings']) {
     await page.locator(`[data-key="tab-${tab.toLowerCase()}"]`).tap();
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(over <= 1, `${tab}: horizontal overflow ${over}px`);
@@ -493,6 +546,105 @@ await check('phone width at 200% text: no horizontal scrolling; reduced motion a
   await page.getByRole('heading', { name: 'Plot 3: empty' }).waitFor();
   await noErrors(ctx);
   await ctx.close();
+});
+
+await check('new features: one-tap corn self-pollination, Help page, shelf sorting, next-step card', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  await skipGuide(page);
+  await page.getByRole('region', { name: 'Next step' }).waitFor();
+  await btn(page, 'Seeds', true).click();
+  await btn(page, /Field starter packet/).click();
+  await page.locator('#shelf-sort').selectOption('count');
+  await btn(page, 'Plant', true).first().click();
+  await btn(page, 'Garden', true).click();
+  await page.locator('[data-key="plot-0"]').click();
+  await btn(page, 'Water all').click(); await btn(page, 'Next morning').click();
+  await btn(page, 'Water all').click(); await btn(page, 'Next morning').click();
+  await btn(page, 'Bag the ear').click();
+  await btn(page, 'Water all').click(); await btn(page, 'Next morning').click();
+  await btn(page, 'Self-pollinate this ear').click();
+  const pol = (await state(page)).plots[0].pollination;
+  assert.equal(pol.mode, 'self');
+  assert.equal(pol.testKind, 'self');
+  await btn(page, 'Help', true).click();
+  await page.getByRole('heading', { name: 'Crossing squash' }).waitFor();
+  await page.getByRole('link', { name: 'Words that help' }).click();
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('monkey test: 400 random clicks across every screen cause no page errors', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await restoreFile(page, fixtures.r4);
+  await btn(page, 'Restore as a new profile').click();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  let x = 12345;
+  const rnd = n => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
+  const skip = /Download|Share|Copy|Restore|Paste|Switch profile|Set a PIN|Change PIN|Remove PIN|Update|Reload|Read/;
+  for (let k = 0; k < 400; k++) {
+    if (await page.locator('dialog[open]').count()) {
+      const opts = page.locator('dialog[open] button:not([disabled])');
+      const n = await opts.count();
+      const b = opts.nth(rnd(n));
+      const label = (await b.textContent()) || '';
+      if (skip.test(label)) await page.locator('dialog[open] .dlg-actions button.ghost').click();
+      else await b.click({ timeout: 2000 }).catch(() => {});
+      continue;
+    }
+    const all = page.locator('#app button:not([disabled])');
+    const n = await all.count();
+    const b = all.nth(rnd(n));
+    const label = (await b.textContent()) || '';
+    if (skip.test(label)) continue;
+    await b.click({ timeout: 2000 }).catch(() => {});
+  }
+  const s = await state(page);
+  const { validateState } = await import('../../site/js/save/validate.js');
+  validateState(s);
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+const CONTRAST = () => {
+  const parse = c => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const [r, g, b, a = '1'] = m[1].split(',').map(x => x.trim()); return [Number(r), Number(g), Number(b), Number(a)]; };
+  const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const bgOf = el => { for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c[3] > 0.5) return c; if (getComputedStyle(e).backgroundImage !== 'none' && e !== document.body) return null; } return parse(getComputedStyle(document.body).backgroundColor); };
+  const bad = [];
+  for (const el of document.querySelectorAll('#app *')) {
+    if (el.closest('svg') || !el.offsetParent) continue;
+    const text = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
+    if (!text) continue;
+    const cs = getComputedStyle(el);
+    const fg = parse(cs.color), bg = bgOf(el);
+    if (!fg || !bg) continue;
+    const opacity = Number(cs.opacity) * (el.closest('[disabled]') ? 0 : 1);
+    if (opacity === 0) continue; // disabled controls are exempt under WCAG 1.4.3
+    const [L1, L2] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+    const ratio = (L1 + 0.05) / (L2 + 0.05);
+    const large = parseFloat(cs.fontSize) >= 24 || (parseFloat(cs.fontSize) >= 18.66 && Number(cs.fontWeight) >= 700);
+    if (ratio < (large ? 3 : 4.5)) bad.push(`${text.slice(0, 30)} (${ratio.toFixed(2)})`);
+  }
+  return bad;
+};
+
+await check('text contrast meets WCAG AA on every screen, light and dark themes', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const ctx = await context({ colorScheme });
+    const page = await openPage(ctx, srv.url);
+    await restoreFile(page, fixtures.r4);
+    await btn(page, 'Restore as a new profile').click();
+    await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+    await page.locator('[data-key="plot-0"]').click();
+    for (const tab of ['garden', 'seeds', 'requests', 'library', 'help', 'settings']) {
+      await page.locator(`[data-key="tab-${tab}"]`).click();
+      const bad = await page.evaluate(CONTRAST);
+      assert.deepEqual(bad, [], `${colorScheme} ${tab}: low contrast`);
+    }
+    await ctx.close();
+  }
 });
 
 await srv.close();
