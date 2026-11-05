@@ -176,6 +176,11 @@ await check('skip path: starters, planting, water, mornings, harvest all, throug
   }
   await btn(page, /Harvest all ready \(1\)/).click();
   await page.getByRole('dialog').getByText(/48 kernels/).waitFor();
+  // the reveal lists the new seed lots with what is known about them, then one next idea
+  const reveal = await page.getByRole('dialog').textContent();
+  assert.match(reveal, /Your new seeds/);
+  assert.match(reveal, /kernels · batch \d+ \(\d+\): (Known|Odds|Could be)/);
+  assert.match(reveal, /Next idea: /);
   await dialogClose(page);
   const s = await state(page);
   assert.equal(s.harvests[0], 1);

@@ -10,7 +10,7 @@ import { kernelGrid, portrait, profileIcon } from './art.js';
 import {
   PROFILE_NAMES, plantName, plantOrigin, knowledgeText, LOOK_TEXT, harvestSummary, eventText, goalText,
   ANSWERS, REQUESTS, ellieResponse, lupeLabelText, STORIES, STORY_STATUS, lotTitle, lotOrigin, attemptText,
-  GUIDE, predictionLabel,
+  GUIDE, predictionLabel, lotSummary, cornNextStep,
 } from './text.js';
 import { gardenView, seedsView, requestsView, libraryView, settingsView } from './views.js';
 
@@ -144,6 +144,14 @@ function showReveal(results, events) {
     if (r.crop === 1) {
       card.append(h('div', { class: 'kernels', role: 'img', 'aria-label': `${r.smooth} smooth and ${r.wrinkled} wrinkled kernels`, svg: kernelGrid([{ look: 'smooth', count: r.smooth }, { look: 'wrinkled', count: r.wrinkled }], r.smooth + r.wrinkled) }));
       if (r.prediction) card.append(h('p', {}, `You predicted: ${predictionLabel(r.crop, r.prediction)}. Result: ${predictionLabel(r.crop, r.outcome)}. ${r.prediction === r.outcome ? 'Your prediction matched.' : r.prediction === 'unsure' ? '' : 'Not what you predicted, and that is useful too.'}`));
+      // What the harvest gave you to work with next: the new lots and what is known about them (the same text as the
+      // Seeds page), then one next experiment. The guided harvest keeps its own scripted reveal.
+      const lots = r.tutorial ? [] : session.state.lots.filter(l => l.batchId === r.batchId && l.crop === r.crop);
+      if (lots.length) {
+        card.append(h('h4', {}, 'Your new seeds'),
+          h('ul', {}, lots.map(l => { const sum = lotSummary(session.state, l); return h('li', {}, `${sum.look.symbol} ${sum.title} (${sum.count}): ${sum.knowledge}.`); })),
+          h('p', { class: 'small' }, cornNextStep(lots)));
+      }
     } else if (r.prediction) card.append(h('p', { class: 'small' }, `Your prediction (${predictionLabel(r.crop, r.prediction)}) gets checked when these seeds grow.`));
     body.append(card);
   }

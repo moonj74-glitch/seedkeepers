@@ -300,6 +300,15 @@ export function harvestSummary(r) {
   return `${OFFSPRING[r.crop]} seeds. Their seed coats all look alike. Grow them to see their trait.`;
 }
 
+// After a corn harvest (not the guided one): the next experiment, from what the new lots show and their own
+// knowledge only (never hidden genotypes or actual fathers).
+export function cornNextStep(lots) {
+  const unsure = lots.some(l => l.crop === 1 && l.look === 'smooth' && !isSingle(l.knowledge.possibilities));
+  return unsure
+    ? 'Next idea: some of these smooth kernels might be Su/su, hiding a wrinkled copy. To find out, grow one and self-pollinate it: bag its ear, collect its own pollen, then choose the same plant as the father.'
+    : 'Next idea: plant some of these kernels to grow the next generation, or cross one with another plant and predict what its ear will show.';
+}
+
 export function shelfText(s) {
   const n = s.lots.length;
   return `Seed shelf: ${n} of 120 lots${n >= 110 ? ' (nearly full)' : ''}`;

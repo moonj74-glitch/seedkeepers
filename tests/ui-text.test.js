@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { playFullGame } from './bot.js';
 import { Game } from './helpers.js';
-import { plotStatus, lotSummary, knowledgeText, tutorialStep, goalText, harvestSummary, evidenceText, attemptText } from '../site/js/ui/text.js';
+import { plotStatus, lotSummary, knowledgeText, tutorialStep, goalText, harvestSummary, evidenceText, attemptText, cornNextStep } from '../site/js/ui/text.js';
 import { DOM, Aa } from '../site/js/core/model.js';
 
 // Displayed text must depend only on observable knowledge. Swap hidden truth and compare.
@@ -24,6 +24,7 @@ function allText(s) {
   const out = [];
   for (let i = 0; i < 9; i++) out.push(JSON.stringify(plotStatus(s, i), (k, v) => (k === 'plant' ? undefined : v)));
   for (const lot of s.lots) out.push(JSON.stringify(lotSummary(s, lot)));
+  for (const b of new Set(s.lots.map(l => l.batchId))) out.push(cornNextStep(s.lots.filter(l => l.batchId === b)));
   if (s.goal === 'tutorial') out.push(tutorialStep(s).text);
   out.push(goalText(s));
   out.push(attemptText(s, 1), attemptText(s, 3));
@@ -56,4 +57,11 @@ test('guided labels, harvest summaries and evidence wording', () => {
   assert.equal(evidenceText({ evidence: { n: 0, m: 0, recessiveSeen: false } }), null);
   assert.match(evidenceText({ evidence: { n: 11, m: 0, recessiveSeen: false } }), /1 time in 2,048\. Strong evidence, not proof\./);
   assert.doesNotMatch(evidenceText({ evidence: { n: 10, m: 0, recessiveSeen: false } }), /Strong evidence/);
+});
+
+test('corn next step: a self-pollination test while smooth kernels might hide a copy, otherwise plant or cross', () => {
+  const lot = (look, possibilities) => ({ crop: 1, look, knowledge: { possibilities, odds: null } });
+  assert.match(cornNextStep([lot('smooth', DOM), lot('wrinkled', 4)]), /might be Su\/su.*self-pollinate it/);
+  assert.match(cornNextStep([lot('smooth', Aa)]), /plant some of these kernels/);
+  assert.match(cornNextStep([lot('wrinkled', 4)]), /plant some of these kernels/);
 });
