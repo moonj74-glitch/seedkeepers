@@ -36,7 +36,8 @@ try {
     assert.equal(r.o.mode, 'persistent');
     assert.equal(r.f, 'verified');
     id = r.id;
-    assert.deepEqual(r.keys, [`seedkeepers:${id}:current`, `seedkeepers:${id}:previous`, `seedkeepers:${id}:session`, 'seedkeepers:profiles']);
+    // the two PIN-policy copies (security-policy.js) are kept apart from the rotating progress copies
+    assert.deepEqual(r.keys, [`seedkeepers:${id}:current`, `seedkeepers:${id}:previous`, `seedkeepers:${id}:security-a`, `seedkeepers:${id}:security-b`, `seedkeepers:${id}:session`, 'seedkeepers:profiles']);
   });
   await check('a second tab opens read-only and takes over after the owner saves', async () => {
     const b = await open();

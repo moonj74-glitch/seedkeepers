@@ -115,7 +115,7 @@ export function plotStatus(s, i) {
     const pol = plot.pollination;
     const how = pol.mode === 'self' ? 'self-pollinated' : pol.mode === 'controlled' ? `hand-crossed with ${CROP_NAME[p.crop]} ${pol.donors[0]}` : `open-pollinated (${pol.donors.length} possible ${pol.donors.length === 1 ? 'father' : 'fathers'})`;
     lines.push(`Seeds set: ${how}.`);
-    if (plot.prediction) lines.push(`Your prediction: ${PREDICTION_TEXT[plot.prediction]}.`);
+    if (plot.prediction) lines.push(`Your prediction: ${predictionLabel(p.crop, plot.prediction)}.`);
   }
   lines.push(knowledgeText(p.crop, p) + '.');
   const short = `${name} · ${STAGE_TEXT[stage]}${ripe ? ' · ready' : ''}`;
@@ -125,6 +125,12 @@ export function plotStatus(s, i) {
 export const PREDICTION_TEXT = {
   allDominant: 'all show the dominant trait', allRecessive: 'all show the recessive trait', mixed: 'a mix of both', unsure: 'not sure',
 };
+
+// The prediction in the crop's own words ("all smooth"), for results and plot details.
+export function predictionLabel(crop, value) {
+  const found = predictionChoices(crop).find(([v]) => v === value);
+  return found ? found[1].toLowerCase() : PREDICTION_TEXT[value];
+}
 
 export function predictionChoices(crop) {
   const [d, r] = { 1: ['smooth', 'wrinkled'], 2: ['keep growing', 'stop in flowers'], 3: ['dark', 'light'] }[crop];
@@ -237,6 +243,32 @@ export function goalText(s) {
   return LINES.allDone;
 }
 
+// The guided cross's teaching lines, spoken by Doña Lupe. They use only the public starter labels
+// (Sweet is su1/su1, Field is Su1/Su1), never a hidden genotype.
+export const GUIDE = {
+  predictF1: 'Before the ear ripens, make a guess. Sweet corn has two su1 copies, so every kernel gets su1 from its Sweet mother. Field corn has two Su1 copies, so every kernel gets Su1 from the Field pollen. What will the kernels look like?',
+  predictF2: 'Each of these three plants carries one Su1 and one su1. Every new kernel gets one copy from its mother and one from the pollen. Make a guess: what will their ears show?',
+  whyF1: {
+    title: 'Why are they all smooth?',
+    body: 'Each kernel got su1 from the Sweet ear and Su1 from the Field pollen. One Su1 copy is enough to make a kernel smooth, so smooth is the dominant trait and wrinkled is the recessive one. Every one of these smooth kernels carries a hidden su1. Next, see what happens when plants grown from them pollinate each other.',
+  },
+  next: {
+    title: 'Your next experiment',
+    donate: 'You can fill request 1 right away with smooth kernels from this harvest. Then try an experiment of your own.',
+    body: 'Each smooth kernel from this harvest has a 2 in 3 chance of hiding su1, and looking at it cannot tell you which. Request 2, "Ellie\'s new bet", asks you to find out for one plant. Plant a smooth kernel and bag its ear before it flowers. When it flowers, put its own pollen on that ear, or pollen from a wrinkled plant. Any wrinkled kernels in its harvest mean it was hiding su1.',
+  },
+};
+
+// The guided plots that still need a prediction (before their ears ripen).
+export function guidePredictPlots(s) {
+  if (s.tutorial !== 'f1' && s.tutorial !== 'f2') return [];
+  const out = [];
+  s.plots.forEach((plot, i) => {
+    if (plot && plot.pollination && plot.pollination.tutorial && plot.pollination.ticks < 2 && !plot.prediction) out.push(i);
+  });
+  return out;
+}
+
 export function tutorialStep(s) {
   const t = s.tutorial;
   if (t === 'not-started') return { who: 'lupe', text: "Welcome to the seed library garden. I'm Doña Lupe. Want a quick guided cross? It takes seven mornings. You can skip it any time." };
@@ -246,6 +278,7 @@ export function tutorialStep(s) {
   }
   if (t === 'f1') {
     const plot = s.plots[0];
+    if (guidePredictPlots(s).includes(0)) return { who: 'lupe', text: GUIDE.predictF1, target: 'predict' };
     if (plot && plot.pollination && plot.pollination.ticks === 2) return { who: 'ellie', text: 'The ear is dry. Harvest it and look at the kernels.', target: 0 };
     return { who: 'ellie', text: `The Field plant was cleared away, so only this ear matters now. Press Next morning to let the ear ripen (${plot ? 2 - plot.pollination.ticks : 0} more).`, target: 'next' };
   }
@@ -253,6 +286,7 @@ export function tutorialStep(s) {
   if (t === 'f2') {
     const ripe = s.plots.filter(p => p && p.pollination && p.pollination.ticks === 2).length;
     if (ripe === 3) return { who: 'ellie', text: `All three ears are dry. Harvest all ready and look closely. ${LINES.guided}`, target: 'harvestAll' };
+    if (guidePredictPlots(s).length && !s.plots.some(pl => pl && pl.prediction)) return { who: 'lupe', text: GUIDE.predictF2, target: 'predict' };
     return { who: 'ellie', text: 'These three plants will pollinate each other in the wind when they flower. Keep pressing Next morning.', target: 'next' };
   }
   return { who: 'lupe', text: '' };

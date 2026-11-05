@@ -127,3 +127,74 @@ test('skipping mid-guide preserves actual earned state', () => {
   assert.equal(eventsOf(g, 'tutorial').at(-1).state, 'skipped');
   checkInvariants(g.s);
 });
+
+test('the guide asks for a prediction before each guided harvest, checks it, then points to the next experiment', async () => {
+  const { tutorialStep, guidePredictPlots, GUIDE, predictionLabel } = await import('../site/js/ui/text.js');
+  const { encodeSave, decodeSave } = await import('../site/js/save/savecode.js');
+  const g = Game.fresh(98765);
+  g.act('startTutorial');
+  g.act('collectPollen', { plot: 1 });
+  g.act('handPollinate', { plot: 0, donorId: g.s.plots[1].plantId });
+  // F1: Doña Lupe asks for a guess before the ear ripens; Ellie's line follows once it is made
+  let step = tutorialStep(g.s);
+  assert.deepEqual([step.who, step.target, step.text], ['lupe', 'predict', GUIDE.predictF1]);
+  assert.deepEqual(guidePredictPlots(g.s), [0]);
+  g.act('predict', { plot: 0, value: 'allDominant' });
+  step = tutorialStep(g.s);
+  assert.equal(step.who, 'ellie');
+  assert.match(step.text, /^The Field plant was cleared away/);
+  const back = decodeSave(encodeSave(g.s));                     // a guided guess is a valid save
+  assert.equal(back.ok, true, back.error);
+  g.act('nextMorning'); g.act('nextMorning');
+  const f1 = g.act('harvest', { plot: 0 });
+  assert.deepEqual([f1.prediction, f1.outcome], ['allDominant', 'allDominant']);
+  assert.equal(predictionLabel(1, f1.outcome), 'all smooth');
+  // F2: one guess for the three ears, asked once they are pollinated and before they ripen
+  g.act('tutorialPlantF1');
+  let asked = 0;
+  for (let k = 0; k < 5; k++) {
+    step = tutorialStep(g.s);
+    if (step.target === 'predict') {
+      asked++;
+      assert.deepEqual([step.who, step.text], ['lupe', GUIDE.predictF2]);
+      for (const i of guidePredictPlots(g.s)) g.act('predict', { plot: i, value: 'mixed' });
+      assert.notEqual(tutorialStep(g.s).target, 'predict');
+    }
+    g.act('nextMorning');
+  }
+  assert.equal(asked, 1);
+  assert.equal(tutorialStep(g.s).target, 'harvestAll');
+  const f2 = g.act('harvestAll');
+  for (const r of f2.results) assert.deepEqual([r.prediction, r.outcome], ['mixed', 'mixed']);
+  assert.equal(g.s.tutorial, 'complete');
+  assert.equal(guidePredictPlots(g.s).length, 0);
+  // the next-experiment card points to request 2, which is open and accepts a smooth kernel from this harvest
+  assert.equal(g.s.requests[1].status, 'available');
+  assert.match(GUIDE.next.body, /Request 2, "Ellie's new bet"/);
+  assert.equal(g.s.requests[0].status, 'available');               // "You can fill request 1 right away"
+  assert.ok(g.s.lots.filter(l => l.look === 'smooth' && l.origin === 'bred').reduce((n, l) => n + lotSize(l), 0) >= 12);
+  for (const r of f2.results) {
+    const smooth = g.lot(r.batchId, 'smooth');
+    assert.deepEqual(smooth.knowledge.odds, [1, 2, 0, 3]);       // "a 2 in 3 chance of hiding su1"
+  }
+});
+
+test('the guide never asks for a prediction when the guide is skipped', async () => {
+  const { tutorialStep, guidePredictPlots } = await import('../site/js/ui/text.js');
+  const g = Game.skipped();
+  assert.equal(guidePredictPlots(g.s).length, 0);
+  assert.notEqual(tutorialStep(g.s).target, 'predict');
+});
+
+test('the next experiment the guide suggests works: a selfed smooth kernel from the guided harvest is tracked for request 2', () => {
+  const g = Game.tutorialDone(98765);
+  const batch = g.s.lots.filter(l => l.tutorial && l.look === 'smooth').at(-1).batchId;
+  g.act('plant', { plot: 0, batchId: batch, look: 'smooth' });
+  g.days(2);
+  g.act('bagEar', { plot: 0 });                                 // "bag its ear before it flowers"
+  while (g.plot(0).age < 3) g.day();
+  g.act('collectPollen', { plot: 0 });                          // "put its own pollen on that ear"
+  g.act('handPollinate', { plot: 0, donorId: g.plot(0).plantId });
+  const a = g.s.requests[1].attempt;
+  assert.ok(a && a.eligible && a.kind === 'self', JSON.stringify(a));
+});

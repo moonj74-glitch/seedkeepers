@@ -5,7 +5,7 @@ import { CROP_NAME, STARTER_LINES, bitPair, genotypeLabel, CROPS, sortPair } fro
 import {
   plotStatus, plantName, plantOrigin, knowledgeText, LOOK_TEXT, predictionChoices, evidenceText,
   REQUESTS, attemptText, ellieResponse, lupeLabelText, LIBRARY, LIBRARY_HINTS, STORIES, STORY_STATUS,
-  tutorialStep, shelfText, lotSummary, OBSERVE_WHEN, PROFILE_NAMES,
+  tutorialStep, shelfText, lotSummary, OBSERVE_WHEN, PROFILE_NAMES, guidePredictPlots, predictionLabel, goalText,
 } from './text.js';
 import { plotArt, portrait, rewardArt, packetArt } from './art.js';
 
@@ -26,7 +26,13 @@ function guideCard(ctx) {
   const step = tutorialStep(s);
   const b = (l, f, key, cls = 'primary') => makeButton(ctx, l, f, { cls, key });
   const actions = [];
-  if (s.tutorial === 'not-started') {
+  const toPredict = step.target === 'predict' ? guidePredictPlots(s) : [];
+  if (toPredict.length) {
+    // one guess for the guided ear(s); it is checked against the harvest in the reveal
+    for (const [v, label] of predictionChoices(1)) {
+      actions.push(makeButton(ctx, label, () => { for (const i of guidePredictPlots(ctx.session.state)) ctx.act('predict', { plot: i, value: v }); }, { cls: v === 'unsure' ? '' : 'primary', key: `guide-pred-${v}` }));
+    }
+  } else if (s.tutorial === 'not-started') {
     actions.push(b('Start the guide', () => ctx.act('startTutorial'), 'guide-start'));
   } else if (s.tutorial === 'first-cross') {
     if (!s.pollen.length) actions.push(b('Collect pollen from the Field corn (plot 2)', () => ctx.act('collectPollen', { plot: 1 }, { sound: 'tap' }), 'guide-pollen'));
@@ -69,7 +75,13 @@ export function gardenView(ctx) {
     makeButton(ctx, `Harvest all ready${ripeCount ? ` (${ripeCount})` : ''}`, () => ctx.harvestAll(), { key: 'harvest-all', disabled: !ripeCount, cls: step && step.target === 'harvestAll' ? 'guide-target' : '' }),
     h('span', { class: 'water', 'aria-live': 'off' }, tut ? 'The guide gives full water.' : `Water: ${6 - s.waterUsed} of 6 left`),
     makeButton(ctx, s.profile.settings.gardenView === 'list' ? 'Picture view' : 'List view', () => ctx.setSetting('gardenView', s.profile.settings.gardenView === 'grid' ? 'list' : 'grid'), { key: 'view-toggle', always: true })));
-  if (!tut) wrap.append(worldStrip(s));
+  if (!tut) {
+    const next = goalText(s);
+    if (next) wrap.append(h('section', { class: 'card next-step', 'aria-label': 'Next step' },
+      h('p', {}, h('strong', {}, 'Next: '), next),
+      s.goal && s.goal.startsWith('request') ? h('div', { class: 'row' }, makeButton(ctx, 'Open Requests', () => ctx.go('requests'), { key: 'next-requests', always: true })) : null));
+    wrap.append(worldStrip(s));
+  }
   const layout = h('div', { class: 'garden-layout' });
   layout.append(s.profile.settings.gardenView === 'list' ? gardenList(ctx) : gardenGrid(ctx, step));
   layout.append(plotPanel(ctx));

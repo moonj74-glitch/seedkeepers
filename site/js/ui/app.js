@@ -8,8 +8,9 @@ import { h, clear, announce, openDialog, dialogOpen } from './dom.js';
 import { Sound, Reader } from './audio.js';
 import { kernelGrid, portrait, profileIcon } from './art.js';
 import {
-  PROFILE_NAMES, plantName, plantOrigin, knowledgeText, LOOK_TEXT, PREDICTION_TEXT, harvestSummary, eventText, goalText,
+  PROFILE_NAMES, plantName, plantOrigin, knowledgeText, LOOK_TEXT, harvestSummary, eventText, goalText,
   ANSWERS, REQUESTS, ellieResponse, lupeLabelText, STORIES, STORY_STATUS, lotTitle, lotOrigin, attemptText,
+  GUIDE, predictionLabel,
 } from './text.js';
 import { gardenView, seedsView, requestsView, libraryView, settingsView } from './views.js';
 
@@ -127,6 +128,12 @@ ctx.harvestAll = () => {
   showReveal(r.result.results, r.result.events);
 };
 
+// A teaching card from Doña Lupe inside a dialog.
+function lupeCard({ title, body }) {
+  return h('div', { class: 'card guide' }, h('div', { class: 'who', svg: portrait('lupe', 'Doña Lupe Navarro, seed librarian') }),
+    h('div', {}, h('h3', {}, title), h('p', {}, body)));
+}
+
 function showReveal(results, events) {
   const body = h('div', { class: 'stack' });
   const guided = results.some(r => r.tutorial);
@@ -136,8 +143,8 @@ function showReveal(results, events) {
     const card = h('div', { class: 'card' }, h('h3', {}, `Plot ${r.plot + 1}: ${CROP_NAME[r.crop]} harvest`), h('p', {}, harvestSummary(r)));
     if (r.crop === 1) {
       card.append(h('div', { class: 'kernels', role: 'img', 'aria-label': `${r.smooth} smooth and ${r.wrinkled} wrinkled kernels`, svg: kernelGrid([{ look: 'smooth', count: r.smooth }, { look: 'wrinkled', count: r.wrinkled }], r.smooth + r.wrinkled) }));
-      if (r.prediction) card.append(h('p', {}, `You predicted: ${PREDICTION_TEXT[r.prediction]}. Result: ${PREDICTION_TEXT[r.outcome]}. ${r.prediction === r.outcome ? 'Your prediction matched.' : r.prediction === 'unsure' ? '' : 'Not what you predicted, and that is useful too.'}`));
-    } else if (r.prediction) card.append(h('p', { class: 'small' }, `Your prediction (${PREDICTION_TEXT[r.prediction]}) gets checked when these seeds grow.`));
+      if (r.prediction) card.append(h('p', {}, `You predicted: ${predictionLabel(r.crop, r.prediction)}. Result: ${predictionLabel(r.crop, r.outcome)}. ${r.prediction === r.outcome ? 'Your prediction matched.' : r.prediction === 'unsure' ? '' : 'Not what you predicted, and that is useful too.'}`));
+    } else if (r.prediction) card.append(h('p', { class: 'small' }, `Your prediction (${predictionLabel(r.crop, r.prediction)}) gets checked when these seeds grow.`));
     body.append(card);
   }
   if (finished) {
@@ -146,6 +153,12 @@ function showReveal(results, events) {
       h('div', {}, h('h3', {}, 'It was hiding!'),
         h('p', {}, `Every F1 plant looked smooth, but ${w} of these ${t} kernels are wrinkled (${(w / t * 100).toFixed(2)}%). The wrinkled trait was hiding in each F1 plant as one su1 copy. For a combined harvest like this, about one in four is expected. Each single ear can wander more.`),
         h('p', { class: 'small' }, LINES.guided))));
+    const st = session.state;
+    if (st && st.requests[1].status === 'available') {
+      body.append(lupeCard({ title: GUIDE.next.title, body: `${st.requests[0].status === 'available' ? `${GUIDE.next.donate} ` : ''}${GUIDE.next.body}` }));
+    }
+  } else if (guided && session.state && session.state.tutorial === 'plant-f1') {
+    body.append(lupeCard(GUIDE.whyF1));
   }
   const evText = events.map(eventText).filter(Boolean);
   if (evText.length) body.append(h('p', {}, evText.join(' ')));

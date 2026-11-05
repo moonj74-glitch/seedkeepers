@@ -59,3 +59,14 @@ Earlier, a separate script recomputed the SKv40 reference values (RNG outputs, t
 - Story cards are marked "Draft story card: review required".
 - Ellie's scenes need informed Diné review before public release.
 - Nothing has been published, and no external service is used.
+
+## 6. Re-run on 2026-11-05 (branch `claude/vg-sk-first-cross`, Linux cloud container)
+
+- `npm test`: **146 of 146 pass**. 143 tests were already on main. The three new tests cover:
+  - the guided predictions and their checks;
+  - the "next experiment" route counting for request 2;
+  - no prediction prompt after skipping.
+- `node tests/browser/phase2.browser.mjs`: **5 of 5 pass**. On unchanged main, "new profile saves to real localStorage" failed. The test listed the storage keys from before the PIN-policy copies (`security-a`, `security-b`) were added; the expectation was updated, and the game was not changed.
+- `node tests/browser/e2e.browser.mjs`: **18 of 18 pass**. The guide check now makes both guesses through the guide's buttons. It confirms the matched-prediction lines, "Why are they all smooth?", "Your next experiment" and the Next step card.
+- The guide was walked by script with screenshots at 1000 px and 375 px wide (touch emulation).
+- Still not done: real devices, screen readers and a playtest with a new player.

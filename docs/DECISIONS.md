@@ -43,3 +43,11 @@ These are the places where SKv40 left room and the code had to choose. Each one 
 33. **Assets.** Art is original inline SVG. Sounds are synthesized in the browser, so there are no audio files. Text uses the device's system fonts, so there are no font files.
 34. **Characters.** Lupe and Ellie are simple original portraits. Their lines are about seeds, genetics and the requests only. No cultural, ceremonial or biographical details were invented. Community review is still pending.
 35. **Hidden truth stays hidden.** Plant art shows a trait only once it is observed. Seed-lot and plot text never reads hidden genotypes or actual fathers, and a test enforces this.
+
+## After the test candidate (2026-11-05, branch `claude/vg-sk-first-cross`)
+
+36. **A guess before each guided harvest.** Before each guided harvest, Doña Lupe asks what the kernels will look like. She asks once for the Sweet × Field ear, and once for the three F1 ears after they are wind-pollinated. Guessing is optional (Next morning still works). The guide reuses the existing `predict` action and plot field, so the save format and validation are unchanged. Her lines use only the public starter labels (Sweet is su1/su1, Field is Su1/Su1).
+37. **Explaining the guided results.** The F1 reveal adds "Why are they all smooth?": one Su1 copy makes a smooth kernel, so every F1 kernel carries a hidden su1. The final reveal adds "Your next experiment". It says request 1 can be filled with the new smooth kernels, then describes request 2's self-cross or test cross of one smooth kernel (2 in 3 of them carry su1). A test checks that this route counts for request 2.
+38. **Predictions in the crop's words.** Results and plot details say "You predicted: all smooth" instead of "all show the dominant trait".
+39. **Next step after the guide.** The garden shows the current goal (the same text as "What was I doing?") with an Open Requests button.
+40. **Hold unchanged.** All new teaching lines are Doña Lupe's or plain interface text. Ellie's lines, the "It was hiding!" card and the story cards are word for word as before, and still need the informed Diné review before any release.

@@ -97,19 +97,33 @@ await check('tutorial through the interface reproduces the guided result and ope
   await btn(page, 'Collect pollen', true).click();
   await btn(page, /Put Field pollen on the Sweet ear/).click();
   assert.equal((await state(page)).tutorial, 'f1');
+  // the guide asks for a guess before the ear ripens
+  assert.match(await page.locator('#guide-text').textContent(), /make a guess/);
+  await page.locator('[data-key="guide-pred-allDominant"]').click();
+  assert.equal((await state(page)).plots[0].prediction, 'allDominant');
   await btn(page, 'Next morning').first().click();
   await btn(page, 'Next morning').first().click();
   await btn(page, /Harvest the Sweet ear/).click();
   await page.getByRole('dialog').getByText('48 kernels: 48 smooth').waitFor();
+  const f1 = await page.getByRole('dialog').textContent();
+  assert.match(f1, /You predicted: all smooth\. Result: all smooth\. Your prediction matched\./);
+  assert.match(f1, /Why are they all smooth\?/);
   await dialogClose(page);
   const guide = await page.locator('#guide-text').textContent();
   assert.match(guide, /selected draw/, 'guided example labeled before the reveal');
   await btn(page, 'Plant three F1 kernels').click();
-  for (let k = 0; k < 5; k++) await btn(page, 'Next morning').first().click();
+  let asked = 0;
+  for (let k = 0; k < 5; k++) {
+    if (await page.locator('[data-key="guide-pred-mixed"]').count()) { asked++; await page.locator('[data-key="guide-pred-mixed"]').click(); }
+    await btn(page, 'Next morning').first().click();
+  }
+  assert.equal(asked, 1, 'one guess for the three guided ears');
   await btn(page, 'Harvest all ready').first().click();
   const dlg = page.getByRole('dialog');
   await dlg.getByText('It was hiding!').waitFor();
   const text = await dlg.textContent();
+  assert.equal((text.match(/You predicted: some of each\. Result: some of each\./g) || []).length, 3);
+  assert.match(text, /Your next experiment/);
   for (const n of ['11 wrinkled', '13 wrinkled', '9 wrinkled', '33 of these 144', '22.92%']) assert.ok(text.includes(n), n);
   await dialogClose(page);
   await page.getByRole('dialog').getByText('Story card: Teosinte').waitFor();
@@ -118,6 +132,9 @@ await check('tutorial through the interface reproduces the guided result and ope
   const s = await state(page);
   assert.equal(s.tutorial, 'complete');
   assert.equal(s.morning, 7);
+  const next = page.getByRole('region', { name: 'Next step' });
+  assert.match(await next.textContent(), /request 1/);
+  assert.equal(await next.getByRole('button', { name: 'Open Requests' }).count(), 1);
   assert.ok(s.lots.every(l => l.revealed), 'reveal acknowledged');
   await btn(page, /^Requests/).click();
   await page.getByText('Cornmeal for the food bank').waitFor();
