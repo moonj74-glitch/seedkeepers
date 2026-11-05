@@ -43,3 +43,11 @@ These are the places where SKv40 left room and the code had to choose. Each one 
 33. **Assets.** Art is original inline SVG. Sounds are synthesized in the browser, so there are no audio files. Text uses the device's system fonts, so there are no font files.
 34. **Characters.** Lupe and Ellie are simple original portraits. Their lines are about seeds, genetics and the requests only. No cultural, ceremonial or biographical details were invented. Community review is still pending.
 35. **Hidden truth stays hidden.** Plant art shows a trait only once it is observed. Seed-lot and plot text never reads hidden genotypes or actual fathers, and a test enforces this.
+
+## Learning-loop pass (first cross)
+
+36. **When the guide asks for a prediction.** The guide asks after the cross, while the ear ripens, so the player has chosen both parents before predicting. Predicting is never required, and "Not sure" is a full answer. For the three F1 ears the guide asks once and saves the same choice on all three plots, before they are pollinated. This uses the existing `prediction` field, which the save format already allows on any planted plot.
+37. **Explanations come only from what the player knows.** The guided first cross has its own fixed explanation, because its parents are labelled starters. Every other corn harvest explains itself from the outcome, the recorded parents and their looks, the knowledge the harvest just changed, and, for a self or test cross, how unlikely the result would be for a carrier. "Strong evidence, not proof" appears only where the game's own 1-in-2,000 rule is met.
+38. **The second experiment is suggested, not imposed.** The "Next experiment" card is worked out from the game state each time: the guide is finished or skipped, and Ellie's bet is still open. No save field was added. Whether the card is open or closed is remembered only until the page reloads.
+39. **During the guide, the plot panel shows only what the guide allows.** The guide card holds the prediction buttons, so the panel does not repeat them. When a guide button disappears, keyboard focus moves to the next guide step.
+

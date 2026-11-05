@@ -1,18 +1,24 @@
 # Seedkeepers v0.1.0: test report (SKv42)
 
-Run date: 2026-10-27, in a Linux cloud container. Each category below is kept separate.
+Run date: 2026-10-27, in a Linux cloud container; re-run on 2026-11-05 for the learning-loop pass (section 6). Each category below is kept separate.
 
 ## 1. Automated tests against the actual implementation (executed)
 
+Latest run, 2026-11-05 (branch `feature/first-cross-clarity`, Node 22.22.0, headless Chromium build 1243):
+
 | Suite | Command | Result |
 |---|---|---|
-| Node unit and integration tests | `npm test` | **123 of 123 pass** |
-| Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **5 of 5 pass** |
-| Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **18 of 18 pass** |
+| Node unit and integration tests | `npm test` | **154 of 154 pass** (143 before this pass, plus 11 new) |
+| Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **4 of 5 pass**: one stale check, also failing on `main` (see below) |
+| Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **19 of 19 pass** (18 before, plus 1 new) |
+
+`npm run test:browser` runs the two browser files with `&&`, so the failing save-runtime check stops it before the end-to-end file; that file was run on its own. The failing check is "new profile saves to real localStorage under Web Locks". It expects exactly four storage keys, but the PIN-policy slots (`security-a`, `security-b`, added with `site/js/save/security-policy.js`) are now written too. It failed the same way on `main` (e48f000) before any change in this pass, and it was left unchanged because it concerns the save runtime, not this pass.
+
+The 2026-10-27 run recorded 123/123, 5/5 and 18/18. By the start of this pass `main` already had 143 Node tests.
 
 All browser runs used **headless desktop Chromium** through Playwright. That's the only browser engine installed here. WebKit (the Safari engine) and Firefox weren't available, so they weren't run.
 
-What the 123 Node tests cover:
+What the Node tests cover:
 
 - **Simulation:** the rules of all three crops; the guided example; skipping the guide; the five requests and nine Library pages.
 - **Full games:** eight complete games played start to finish by a scripted player, with rules checked after every action.
@@ -59,3 +65,40 @@ Earlier, a separate script recomputed the SKv40 reference values (RNG outputs, t
 - Story cards are marked "Draft story card: review required".
 - Ellie's scenes need informed Diné review before public release.
 - Nothing has been published, and no external service is used.
+
+## 6. Learning-loop pass: the first cross (2026-11-05)
+
+Interface text and views only (`site/js/ui/text.js`, `views.js`, `app.js`, `styles.css`, and the regenerated `site/sw.js`). The simulation core, the save code and the save field set were not changed.
+
+**What was unclear when the guide was played in Chromium (before):**
+- Before the cross, the guide named Sweet and Field but never said which was the mother or father, which kernel look each had, or that this was a cross of two plants (not a self).
+- Prediction existed but was easy to miss: it appeared only in the plot panel after the cross, and only if the player clicked plot 1. The guide never mentioned it. The panel also offered buttons the guide refuses (Bag the tassel, Collect pollen on plot 1), and said "Needs water" while the guide waters.
+- The first harvest showed "48 kernels: 48 smooth, 0 wrinkled" with no explanation. What the kernels inherited and why all are smooth came only in the next guide line, after the dialog closed. The prediction comparison, when there was one, was generic ("Not what you predicted, and that is useful too.").
+- After the guide, nothing pointed to a second experiment. "What was I doing?" pointed to a donation. Ellie's bet used "test-cross" without saying what one is, and nothing said a corn ear must be bagged before it flowers to choose its father.
+
+**Changes:**
+- The guide names the mother and father, their looks and genotypes, and calls it a cross. After the cross it offers four prediction buttons ("Not sure" is valid; nothing waits for a choice) and shows the choice. For the three F1 ears it offers one prediction, saved on all three plots.
+- The first harvest reveal explains what you did, what each kernel inherited, why all are smooth (dominance, hidden su1) and what the result says about the Field father, then compares it with the prediction.
+- Later corn harvests compare the prediction with the outcome and add "What this shows", built only from what the player knows: recorded parentage, looks, the harvest's own "learned" events, and the evidence of a self or test cross.
+- The second-generation reveal says why the wrinkled trait comes back (1/2 × 1/2). A "Try next" card, and then a collapsible "Next experiment" card in the Garden, lay out Ellie's bet step by step until it is finished.
+- Smaller fixes:
+  - a hint to bag a corn ear at the bag stage;
+  - mother, father, self and cross explained above the donor list;
+  - the parents named in the prediction panel;
+  - interpretation help in the answer dialog (the 1-in-2,000 rule);
+  - a one-paragraph trait explanation per crop on the Seeds page;
+  - clearer wording in requests 2, 4 and 5 and two Library pages;
+  - the corn "Wrinkled kernels" page names the ear it was found on;
+  - the locked-requests line lists only the conditions still ahead;
+  - plot buttons the guide would refuse are hidden during the guide.
+
+**What was run for it:**
+- `tests/learning-loop.test.js` (11 Node tests): the guide text before and after the cross; a prediction offered and never required; the specific comparison texts; the first-cross and second-generation explanations; the next-experiment card from invitation to tracking to answer (self of a carrier, test cross of a non-carrier); the answer help at the strong-evidence threshold; the skip-path hand-off; crop, request and Library wording; the bag hint.
+- The same file pins the save field dictionary's digest and round-trips a guide state with predictions made before pollination through a Save Code and the strict validator.
+- The hidden-truth test (`tests/ui-text.test.js`) now also covers the guide step, the next-experiment card and the answer help.
+- One new end-to-end browser check plays the guide at desktop size and at 390×844 with touch emulation. It predicts, checks the comparison texts, the reveal and the next-experiment card, and checks there is no horizontal scroll and that focus moves to the guide after the cross. It then makes a later self-pollination through the panel.
+- One problem was found and fixed while running the suites: an early version of the guide-focus change made the existing keyboard check fail in 3 of 5 runs, because focus went to the main area after "Skip the guide". The fallback now applies only while the guide is still on screen. After the fix the keyboard check passed 8 runs out of 8, and passed in the full run.
+- Screenshots of the whole flow at 1280×900 and 390×844 were reviewed by eye (not committed).
+
+**Not tested:** real devices, Safari/WebKit, Firefox, screen readers, and whether new players actually understand the first cross faster (that needs playtesting).
+

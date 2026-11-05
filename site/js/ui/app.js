@@ -8,8 +8,9 @@ import { h, clear, announce, openDialog, dialogOpen } from './dom.js';
 import { Sound, Reader } from './audio.js';
 import { kernelGrid, portrait, profileIcon } from './art.js';
 import {
-  PROFILE_NAMES, plantName, plantOrigin, knowledgeText, LOOK_TEXT, PREDICTION_TEXT, harvestSummary, eventText, goalText,
+  PROFILE_NAMES, plantName, plantOrigin, knowledgeText, LOOK_TEXT, harvestSummary, eventText, goalText,
   ANSWERS, REQUESTS, ellieResponse, lupeLabelText, STORIES, STORY_STATUS, lotTitle, lotOrigin, attemptText,
+  predictionWords, predictionFeedback, harvestLesson, firstCrossLesson, hiddenTraitText, nextExperiment, answerHelp, OBSERVE_WHEN,
 } from './text.js';
 import { gardenView, seedsView, requestsView, libraryView, settingsView } from './views.js';
 
@@ -119,6 +120,14 @@ ctx.nextMorning = () => {
   toast(parts.join(' '));
 };
 
+// Sets the same prediction on one or more plots (the guide predicts all three F1 ears at once).
+// Predictions never gate progress; "Not sure" is a valid choice.
+ctx.predict = (plots, value) => {
+  for (const plot of plots) if (!act('predict', { plot, value }, { quiet: true }).ok) return;
+  const s = session.state, first = s.plots[plots[0]];
+  if (first) announce(`Your prediction: ${predictionWords(getPlant(s, first.plantId).crop, value)}.`);
+};
+
 ctx.harvest = i => { const r = act('harvest', { plot: i }, { sound: 'harvest', quiet: true }); if (r.ok) showReveal([r.result], r.result.events); };
 ctx.harvestAll = () => {
   const r = act('harvestAll', {}, { sound: 'harvest', quiet: true });
@@ -127,25 +136,45 @@ ctx.harvestAll = () => {
   showReveal(r.result.results, r.result.events);
 };
 
+function lessonList(pairs) {
+  return h('div', { class: 'lesson' }, pairs.map(([lead, text]) => h('p', {}, h('strong', {}, `${lead}: `), text)));
+}
+
 function showReveal(results, events) {
+  const s = session.state;
   const body = h('div', { class: 'stack' });
   const guided = results.some(r => r.tutorial);
   if (guided) body.append(h('p', { class: 'draft' }, LINES.guided));
   const finished = events.some(e => e.type === 'tutorial' && e.state === 'complete');
+  const firstCross = !finished && results.length === 1 && results[0].tutorial && results[0].crop === 1 && s.tutorial === 'plant-f1';
+  const motherLook = r => { const lot = s.lots.find(l => l.batchId === r.batchId); const m = lot && getPlant(s, lot.motherId); return m && m.observed ? m.look : null; };
+  // The guided second harvest shares one prediction across its three ears; say it once.
+  const shared = finished && results.every(r => r.prediction === results[0].prediction) ? results[0].prediction : undefined;
   for (const r of results) {
     const card = h('div', { class: 'card' }, h('h3', {}, `Plot ${r.plot + 1}: ${CROP_NAME[r.crop]} harvest`), h('p', {}, harvestSummary(r)));
     if (r.crop === 1) {
       card.append(h('div', { class: 'kernels', role: 'img', 'aria-label': `${r.smooth} smooth and ${r.wrinkled} wrinkled kernels`, svg: kernelGrid([{ look: 'smooth', count: r.smooth }, { look: 'wrinkled', count: r.wrinkled }], r.smooth + r.wrinkled) }));
-      if (r.prediction) card.append(h('p', {}, `You predicted: ${PREDICTION_TEXT[r.prediction]}. Result: ${PREDICTION_TEXT[r.outcome]}. ${r.prediction === r.outcome ? 'Your prediction matched.' : r.prediction === 'unsure' ? '' : 'Not what you predicted, and that is useful too.'}`));
-    } else if (r.prediction) card.append(h('p', { class: 'small' }, `Your prediction (${PREDICTION_TEXT[r.prediction]}) gets checked when these seeds grow.`));
+      const fb = shared === undefined ? predictionFeedback(r, motherLook(r)) : null;
+      if (fb) card.append(h('p', { class: 'prediction-result' }, fb));
+      if (firstCross) card.append(lessonList(firstCrossLesson(r)));
+      else if (!r.tutorial) {
+        const lesson = harvestLesson(s, r, events);
+        if (lesson.length) card.append(h('p', { class: 'small' }, h('strong', {}, 'What this shows: '), lesson.join(' ')));
+      }
+    } else if (r.prediction) card.append(h('p', { class: 'small' }, `Your prediction (${predictionWords(r.crop, r.prediction)}) gets checked when these seeds grow. ${OBSERVE_WHEN[r.crop]}`));
     body.append(card);
   }
   if (finished) {
     const w = results.reduce((n, r) => n + r.wrinkled, 0), t = results.reduce((n, r) => n + r.smooth + r.wrinkled, 0);
+    const fb = shared ? predictionFeedback({ crop: 1, prediction: shared, outcome: w === 0 ? 'allDominant' : w === t ? 'allRecessive' : 'mixed' }, 'smooth', 'the ears show') : null;
     body.append(h('div', { class: 'card guide' }, h('div', { class: 'who', svg: portrait('ellie', 'Ellie Begay') }),
       h('div', {}, h('h3', {}, 'It was hiding!'),
-        h('p', {}, `Every F1 plant looked smooth, but ${w} of these ${t} kernels are wrinkled (${(w / t * 100).toFixed(2)}%). The wrinkled trait was hiding in each F1 plant as one su1 copy. For a combined harvest like this, about one in four is expected. Each single ear can wander more.`),
+        hiddenTraitText(w, t).map(text => h('p', {}, text)),
+        fb ? h('p', { class: 'prediction-result' }, fb) : null,
         h('p', { class: 'small' }, LINES.guided))));
+    const next = nextExperiment(s);
+    if (next) body.append(h('div', { class: 'card' }, h('h3', {}, next.title.replace('Next experiment', 'Try next')), next.lines.map(l => h('p', { class: 'small' }, l)),
+      h('p', { class: 'small muted' }, 'These steps stay in the Garden until you finish Ellie\'s bet.')));
   }
   const evText = events.map(eventText).filter(Boolean);
   if (evText.length) body.append(h('p', {}, evText.join(' ')));
@@ -153,7 +182,7 @@ function showReveal(results, events) {
   for (const e of events) if (e.type === 'story') ui.pendingStory = e.story;
   reader.say(`Harvest. ${results.map(harvestSummary).join(' ')}`);
   openDialog({
-    title: finished ? 'Guided harvest reveal' : 'Harvest reveal', body, wide: true,
+    title: finished ? 'Guided harvest reveal' : firstCross ? 'Harvest reveal: your first cross' : 'Harvest reveal', body, wide: true,
     onClose: () => {
       if (session.state && session.state.lots.some(l => !l.revealed)) session.dispatch(session.gesture(), { type: 'ackReveal' });
       render();
@@ -223,7 +252,7 @@ ctx.answer = ri => {
   const s = session.state;
   openDialog({
     title: ri === 1 ? "Ellie's bet: what did you find?" : "Lupe's label: what did you find?",
-    body: h('div', { class: 'stack' }, h('p', {}, attemptText(s, ri)), h('p', { class: 'small' }, 'Pick the interpretation the results support so far.')),
+    body: h('div', { class: 'stack' }, h('p', {}, attemptText(s, ri)), answerHelp(s.requests[ri].attempt) ? h('p', { class: 'small' }, answerHelp(s.requests[ri].attempt)) : null, h('p', { class: 'small' }, 'Pick the interpretation the results support so far.')),
     actions: ANSWERS.map(([value, label]) => ({
       label,
       onClick: () => {
@@ -578,6 +607,7 @@ function render() {
   if (focusKey) {
     const el = app.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);
     if (el && !el.disabled) el.focus({ preventScroll: true });
+    else if (focusKey.startsWith('guide-') && !dialogOpen()) document.getElementById('guide')?.focus({ preventScroll: true }); // the next guide step
   }
 }
 ctx.render = render;

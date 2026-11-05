@@ -1,6 +1,6 @@
 // Seedkeepers service worker. Scoped to this game's folder; caches only its own files.
 // Updates wait until the page asks (after the player accepts and progress is saved).
-const VERSION = '0.1.0-009120cdfb57';
+const VERSION = '0.1.0-b1bf884099d0';
 const FILES = [
   "./",
   "icons/icon-180.png",

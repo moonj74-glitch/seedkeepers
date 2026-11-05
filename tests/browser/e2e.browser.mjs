@@ -143,6 +143,81 @@ await check('tutorial through the interface reproduces the guided result and ope
   await ctx.close();
 });
 
+await check('first cross: parents named, prediction offered and compared, second experiment invited (desktop and phone)', async () => {
+  for (const opts of [{}, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]) {
+    const phone = !!opts.isMobile;
+    const ctx = await context(opts);
+    const page = await openPage(ctx, srv.url);
+    const press = l => (phone ? l.tap() : l.click());
+    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    await press(btn(page, 'New profile'));
+    await press(btn(page, 'Start playing'));
+    await press(btn(page, 'Start the guide'));
+    const guide = page.locator('#guide-text');
+    assert.match(await guide.textContent(), /Sweet corn with wrinkled kernels \(su\/su\).*mother.*Field corn with smooth kernels \(Su\/Su\).*father/);
+    await press(btn(page, /Collect pollen from the Field corn/));
+    await press(btn(page, /Put Field pollen on the Sweet ear/));
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'guide', 'focus moves to the guide, not lost');
+    assert.match(await guide.textContent(), /Before the ear ripens, predict/);
+    const group = page.getByRole('group', { name: 'Predict the kernels on the Sweet ear' });
+    assert.equal(await group.getByRole('button').count(), 4);
+    assert.equal(await page.locator('fieldset legend', { hasText: 'Predict the offspring' }).count(), 0, 'one set of prediction buttons during the guide');
+    await press(group.getByRole('button', { name: 'All wrinkled' }));
+    assert.equal(await group.getByRole('button', { name: 'All wrinkled' }).getAttribute('aria-pressed'), 'true');
+    assert.match(await guide.textContent(), /Your prediction: all wrinkled/);
+    await page.waitForFunction(() => document.getElementById('live').textContent === 'Your prediction: all wrinkled.');
+    assert.ok(await overflow() <= 1, 'no horizontal scroll with prediction buttons');
+    await press(btn(page, 'Next morning').first());
+    await press(btn(page, 'Next morning').first());
+    await press(btn(page, /Harvest the Sweet ear/));
+    const dlg = page.getByRole('dialog', { name: 'Harvest reveal: your first cross' });
+    await dlg.waitFor();
+    const reveal = await dlg.textContent();
+    for (const want of ['You predicted all wrinkled; the ear shows all smooth.', "Kernels don't simply copy their mother", 'What each kernel inherited', 'So every kernel is Su/su.',
+      'smooth is dominant and wrinkled is recessive', 'about half of these kernels to be wrinkled']) assert.ok(reveal.includes(want), want);
+    if (phone) await page.screenshot({ path: join(tmp, 'phone-reveal.png') });
+    await press(page.locator('dialog[open] .dlg-actions button.ghost'));
+    await press(btn(page, 'Plant three F1 kernels'));
+    const f2 = page.getByRole('group', { name: 'Predict the kernels on the F1 ears' });
+    await press(f2.getByRole('button', { name: 'All smooth' }));
+    const s = await state(page);
+    assert.deepEqual(s.plots.slice(0, 3).map(p => p.prediction), ['allDominant', 'allDominant', 'allDominant']);
+    for (let k = 0; k < 5; k++) await press(btn(page, 'Next morning').first());
+    await press(btn(page, 'Harvest all ready').first());
+    const fin = page.getByRole('dialog', { name: 'Guided harvest reveal' });
+    await fin.getByText('It was hiding!').waitFor();
+    const text = await fin.textContent();
+    for (const want of ['You predicted all smooth; the ears show some of each.', 'A smooth plant can carry a hidden su1', '(1/2 × 1/2)',
+      'Try next: does a smooth plant hide su1?', "This is Ellie's bet, request 2."]) assert.ok(text.includes(want), want);
+    assert.equal(await fin.getByText(/^You predicted/).count(), 1, 'the shared prediction is compared once');
+    assert.ok(await overflow() <= 1, 'no horizontal scroll in the reveal');
+    await press(page.locator('dialog[open] .dlg-actions button.ghost'));
+    await page.getByRole('dialog').getByText('Story card: Teosinte').waitFor();
+    await press(page.locator('dialog[open] .dlg-actions button.ghost'));
+    const card = page.locator('details.next-experiment');
+    assert.equal(await card.getAttribute('open'), '');
+    assert.match(await card.textContent(), /bag the ear.*self-pollination.*test cross/);
+    assert.ok(await overflow() <= 1, 'no horizontal scroll with the next-experiment card');
+    // A later cross: the panel names both parents and offers the prediction.
+    await press(page.locator('[data-key="plot-4"]'));
+    await press(page.locator('[data-key^="plant-4-"]').first());
+    for (let d = 0; d < 3; d++) {
+      if (d === 2) await press(btn(page, 'Bag the ear', true));
+      await press(btn(page, 'Water all'));
+      await press(btn(page, 'Next morning', true).first());
+    }
+    await press(btn(page, 'Collect pollen', true));
+    const donors = page.getByRole('heading', { name: 'Choose the father' }).locator('..');
+    assert.match(await donors.textContent(), /is the mother: its ear will grow the seeds.*own pollen makes a self-pollination/);
+    await press(btn(page, /Pollinate with Corn/));
+    const fs = page.locator('fieldset', { has: page.locator('legend', { hasText: 'Predict the offspring' }) });
+    assert.match(await fs.textContent(), /Mother: Corn \d+ \(smooth; .*\)\. Father: the same plant \(self-pollinated\)\..*"Not sure" is a fine answer/);
+    assert.ok(await overflow() <= 1, 'no horizontal scroll in the prediction panel');
+    await noErrors(ctx);
+    await ctx.close();
+  }
+});
+
 await check('skip path: starters, planting, water, mornings, harvest all, through the interface', async () => {
   const ctx = await context();
   const page = await openPage(ctx, srv.url);
