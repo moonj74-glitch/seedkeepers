@@ -1,13 +1,15 @@
 // Main game views. Each returns a DOM node built from current session state.
 import { h } from './dom.js';
-import { getPlant, isRipe, needsWater, tutorialActive, previewCross, plotOfPlant } from '../core/engine.js';
+import { getPlant, isRipe, needsWater, tutorialActive, previewCross, plotOfPlant, lotSize } from '../core/engine.js';
 import { CROP_NAME, STARTER_LINES, bitPair, genotypeLabel, CROPS, sortPair } from '../core/model.js';
 import {
   plotStatus, plantName, plantOrigin, knowledgeText, LOOK_TEXT, predictionChoices, evidenceText,
   REQUESTS, attemptText, ellieResponse, lupeLabelText, LIBRARY, LIBRARY_HINTS, STORIES, STORY_STATUS,
   tutorialStep, shelfText, lotSummary, OBSERVE_WHEN, PROFILE_NAMES,
 } from './text.js';
-import { plotArt, portrait, rewardArt, packetArt } from './art.js';
+import { plotArt, portrait, packetArt, lotIcon, libraryArt } from './art.js';
+import { replayableScenes, hintFor, REQUEST_LINES, NAMES } from './story.js';
+import { goalText } from './text.js';
 
 const PORTRAIT_LABEL = { lupe: 'Doña Lupe Navarro, seed librarian', ellie: 'Ellie Begay' };
 
@@ -46,13 +48,35 @@ function guideCard(ctx) {
     h('div', {}, h('p', { id: 'guide-text' }, step.text), h('div', { class: 'row' }, actions)));
 }
 
-function worldStrip(s) {
+function nextStepCard(ctx) {
+  const s = ctx.session.state;
+  const g = s.goal;
+  const req = g.startsWith('request') ? Number(g.slice(7)) - 1 : -1;
+  const who = req >= 0 ? REQUESTS[req].who : 'lupe';
+  const empty = s.plots.every(p => !p);
+  const buttons = [];
+  if (empty && !s.lots.some(l => s.unlocked[l.crop - 1])) buttons.push(makeButton(ctx, 'Get seeds', () => ctx.go('seeds'), { key: 'next-seeds', always: true, cls: 'primary' }));
+  if (req >= 0) buttons.push(makeButton(ctx, 'Open Requests', () => ctx.go('requests'), { key: 'next-requests', always: true }));
+  if (g.startsWith('library')) buttons.push(makeButton(ctx, 'Open Library', () => ctx.go('library'), { key: 'next-library', always: true }));
+  buttons.push(makeButton(ctx, 'How to cross', () => ctx.go('help'), { key: 'next-help', always: true }));
+  const hint = hintFor(s);
+  const speaker = hint ? hint.who : who;
+  return h('section', { class: 'card guide next-step', 'aria-label': 'Next step' },
+    h('div', { class: 'who', svg: portrait(speaker, PORTRAIT_LABEL[speaker], hint ? hint.mood : 'smile') }),
+    h('div', {}, hint ? h('p', { class: 'hint' }, h('strong', {}, `${NAMES[hint.who]}: `), hint.text) : null,
+      h('p', { class: hint ? 'small muted' : '' }, goalText(s)), h('div', { class: 'row' }, buttons)));
+}
+
+function worldStrip(ctx) {
+  const s = ctx.session.state;
   const done = s.requests.map(r => r.status === 'complete');
-  const items = [
-    [0, 'Food-bank shelf', s.requests[0].donated], [2, 'Festival banner', 0], [3, "Lupe's jar label", 0], [4, 'Notebook page', 0],
-  ].filter(([i]) => done[i] || i === 0);
-  return h('div', { class: 'world', 'aria-label': 'Garden changes from finished requests' },
-    items.map(([i, label, extra]) => h('div', { class: 'card' }, h('div', { svg: rewardArt(i, done[i], extra) }), `${label}${done[i] ? '' : ' (not yet)'}`)));
+  const changes = [
+    done[0] ? 'cornmeal on the porch shelf' : `porch shelf: ${s.requests[0].donated} of 12 kernels`,
+    done[1] ? "Ellie's notebook on the bench" : null, done[2] ? 'festival banner' : null,
+    done[3] ? 'bean jar relabeled' : null, done[4] ? 'squash crate for the food bank' : null,
+  ].filter(Boolean);
+  return h('figure', { class: 'garden-scene' }, h('div', { svg: ctx.sceneBanner() }),
+    h('figcaption', { class: 'small muted' }, `Seed library garden: ${changes.join(' · ')}`));
 }
 
 export function gardenView(ctx) {
@@ -61,6 +85,7 @@ export function gardenView(ctx) {
   const step = tut ? tutorialStep(s) : null;
   const wrap = h('div', { class: 'stack' });
   if (tut) wrap.append(guideCard(ctx));
+  else wrap.append(nextStepCard(ctx));
   const ripeCount = s.plots.filter((p, i) => p && isRipe(p, getPlant(s, p.plantId))).length;
   const needing = s.plots.filter(p => p && needsWater(s, p, getPlant(s, p.plantId))).length;
   wrap.append(h('div', { class: 'toolbar' },
@@ -69,7 +94,7 @@ export function gardenView(ctx) {
     makeButton(ctx, `Harvest all ready${ripeCount ? ` (${ripeCount})` : ''}`, () => ctx.harvestAll(), { key: 'harvest-all', disabled: !ripeCount, cls: step && step.target === 'harvestAll' ? 'guide-target' : '' }),
     h('span', { class: 'water', 'aria-live': 'off' }, tut ? 'The guide gives full water.' : `Water: ${6 - s.waterUsed} of 6 left`),
     makeButton(ctx, s.profile.settings.gardenView === 'list' ? 'Picture view' : 'List view', () => ctx.setSetting('gardenView', s.profile.settings.gardenView === 'grid' ? 'list' : 'grid'), { key: 'view-toggle', always: true })));
-  if (!tut) wrap.append(worldStrip(s));
+  if (!tut) wrap.append(worldStrip(ctx));
   const layout = h('div', { class: 'garden-layout' });
   layout.append(s.profile.settings.gardenView === 'list' ? gardenList(ctx) : gardenGrid(ctx, step));
   layout.append(plotPanel(ctx));
@@ -209,6 +234,7 @@ function plotPanel(ctx) {
     return panel;
   }
   const p = getPlant(s, plot.plantId);
+  panel.append(h('div', { class: 'panel-art', svg: plotArt(plot, p, s, { colorblind: s.profile.settings.colorblind }) }));
   panel.append(h('p', { class: 'small muted' }, `${plantOrigin(s, p)}.`));
   panel.append(h('ul', {}, st.lines.map(l => h('li', {}, l))));
   const ev = evidenceText(p);
@@ -224,6 +250,7 @@ function plotPanel(ctx) {
     if (!plot.earBagged && (plot.age === 2 || (plot.age === 3 && !pol))) add('Bag the ear', () => ctx.act('bagEar', { plot: i }, { sound: 'tap' }), 'bag-ear');
     if (!plot.tasselBagged && plot.age >= 2) add('Bag the tassel', () => ctx.act('bagTassel', { plot: i }, { sound: 'tap' }), 'bag-tassel');
     if (plot.age === 3 && !s.pollen.some(x => x.plantId === p.id)) add('Collect pollen', () => ctx.act('collectPollen', { plot: i }, { sound: 'tap' }), 'pollen', s.tutorial === 'first-cross' ? 'primary guide-target' : '');
+    if (plot.age === 3 && plot.earBagged && !pol && s.tutorial !== 'first-cross') add('Self-pollinate this ear', () => ctx.selfCorn(i), 'self', 'primary');
     if (pol && pol.ticks === 1) add('Pick the fresh ear', () => ctx.confirmPick(i, 'fresh corn'), 'pick');
   } else if (p.crop === 2) {
     if (plot.age === 4) add('Pick green beans', () => ctx.confirmPick(i, 'green beans'), 'pick');
@@ -267,7 +294,7 @@ export function seedsView(ctx) {
     const lines = STARTER_LINES[crop];
     const geno = line => genotypeLabel(crop, line === 'dominant' ? [1, 1] : [2, 2], true);
     packets.append(h('div', { class: 'card stack' }, h('h3', {}, CROP_NAME[crop]),
-      ['recessive', 'dominant'].map(line => h('div', { class: 'row' }, h('span', { svg: packetArt(crop, 'packet') }),
+      ['recessive', 'dominant'].map(line => h('div', { class: 'row' }, h('span', { svg: packetArt(crop, 'packet', line) }),
         makeButton(ctx, `${lines[line]} starter packet (${geno(line)}, 6 seeds)`, () => ctx.act('takeStarter', { crop, line }, { sound: 'tap' }), { key: `starter-${crop}-${line}`, disabled: tut }))),
       h('div', { class: 'row' }, h('span', { svg: packetArt(crop, 'jar') }),
         makeButton(ctx, 'Mystery jar (6 seeds)', () => ctx.act('takeJar', { crop }, { sound: 'tap' }), { key: `jar-${crop}`, disabled: tut }))));
@@ -280,19 +307,25 @@ export function seedsView(ctx) {
   const filters = h('div', { class: 'row', role: 'group', 'aria-label': 'Filter seed lots' },
     [[0, 'All'], [1, 'Corn'], [2, 'Beans'], [3, 'Squash']].map(([c, l]) => makeButton(ctx, l, () => { ui.shelfCrop = c; ctx.render(); }, { pressed: ui.shelfCrop === c, key: `filter-${c}`, always: true })),
     makeButton(ctx, '★ Favorites only', () => { ui.favOnly = !ui.favOnly; ctx.render(); }, { pressed: ui.favOnly, key: 'filter-fav', always: true }));
-  wrap.append(h('h2', {}, 'Your seed lots'), filters);
+  const sortSel = h('select', { id: 'shelf-sort' }, [['new', 'Newest first'], ['old', 'Oldest first'], ['count', 'Most seeds'], ['crop', 'By crop']].map(([v, l]) => h('option', { value: v, selected: (ui.shelfSort || 'new') === v }, l)));
+  sortSel.addEventListener('change', () => { ui.shelfSort = sortSel.value; ctx.render(); });
+  const unseen = s.lots.filter(l => !l.revealed).length;
+  wrap.append(h('h2', {}, 'Your seed lots'), filters, h('div', { class: 'row' }, h('label', { for: 'shelf-sort', class: 'inline' }, 'Sort '), sortSel,
+    unseen ? makeButton(ctx, `Mark ${unseen} new ${unseen === 1 ? 'lot' : 'lots'} as seen`, () => ctx.act('ackReveal', {}, { quiet: true }), { key: 'mark-seen' }) : null));
+  const order = { new: (a, b) => b.batchId - a.batchId, old: (a, b) => a.batchId - b.batchId, count: (a, b) => lotSize(b) - lotSize(a), crop: (a, b) => a.crop - b.crop || b.batchId - a.batchId }[ui.shelfSort || 'new'];
   const lots = s.lots.filter(l => (!ui.shelfCrop || l.crop === ui.shelfCrop) && (!ui.favOnly || favRank(s, l)))
-    .sort((a, b) => favRank(s, b) - favRank(s, a) || b.batchId - a.batchId);
+    .sort((a, b) => favRank(s, b) - favRank(s, a) || order(a, b));
   const list = h('div', { class: 'lots' });
   if (!lots.length) list.append(h('p', { class: 'muted' }, 'No seed lots here yet.'));
   const empties = s.plots.map((p, i) => (p ? null : i)).filter(i => i !== null);
-  for (const lot of lots) {
+  const limit = ui.shelfLimit || 40;
+  for (const lot of lots.slice(0, limit)) {
     const sum = lotSummary(s, lot);
     const fav = favRank(s, lot);
     const sel = h('select', { 'aria-label': `Plot for ${sum.title}`, disabled: !empties.length || tut || !s.unlocked[lot.crop - 1] },
       empties.length ? empties.map(i => h('option', { value: String(i) }, `Plot ${i + 1}`)) : h('option', {}, 'No empty plot'));
     list.append(h('article', { class: 'card lot', 'aria-label': sum.title },
-      h('div', { class: 'ico', 'aria-hidden': 'true' }, sum.look.symbol),
+      h('div', { class: 'ico', svg: lotIcon(lot) }),
       h('div', {},
         h('h3', {}, sum.title, ' ', !lot.revealed ? h('span', { class: 'badge new' }, 'New') : null, fav ? h('span', { class: 'badge' }, '★') : null),
         h('p', { class: 'small' }, `${sum.count} ${sum.count === 1 ? 'seed' : 'seeds'} · ${sum.look.long}`),
@@ -307,6 +340,7 @@ export function seedsView(ctx) {
           makeButton(ctx, 'Compost', () => ctx.confirmCompostLot(lot), { cls: 'danger', key: `lcompost-${lot.batchId}-${lot.look}`, disabled: tut })))));
   }
   wrap.append(list);
+  if (lots.length > limit) wrap.append(makeButton(ctx, `Show ${Math.min(40, lots.length - limit)} more (${lots.length - limit} not shown)`, () => { ui.shelfLimit = limit + 40; ctx.render(); }, { key: 'shelf-more', always: true }));
   return wrap;
 }
 
@@ -333,8 +367,11 @@ function requestCard(ctx, r, i) {
   const s = ctx.session.state;
   const R = REQUESTS[i];
   const complete = r.status === 'complete';
-  const body = h('div', {}, h('h3', {}, `${i + 1}. ${R.title}`, complete ? ' ✓' : ''), h('p', {}, R.ask), h('p', { class: 'small' }, `Reward: ${R.reward}`));
-  if (R.target) body.append(h('p', {}, `Donated: ${r.donated} of ${R.target}`));
+  const quote = REQUEST_LINES[i];
+  const body = h('div', {}, h('h3', {}, `${i + 1}. ${R.title}`, complete ? ' ✓' : ''),
+    !complete ? h('p', { class: 'quote' }, `${NAMES[quote.who]}: "${quote.text}"`) : null,
+    h('p', {}, R.ask), h('p', { class: 'small' }, `Reward: ${R.reward}`));
+  if (R.target) body.append(h('p', {}, `Donated: ${r.donated} of ${R.target} `, h('progress', { max: String(R.target), value: String(r.donated), 'aria-label': `${r.donated} of ${R.target} donated` })));
   if (i === 1 || i === 3) body.append(h('p', { class: 'small' }, attemptText(s, i)));
   if (!complete) {
     if (R.target) body.append(makeButton(ctx, 'Donate kernels', () => ctx.donate(i), { cls: 'primary', key: `donate-${i}` }));
@@ -344,7 +381,7 @@ function requestCard(ctx, r, i) {
     if (i === 3) body.append(h('p', {}, lupeLabelText(r.attempt.answer)));
     if (i === 4 && r.proof) body.append(h('p', {}, `Squash ${r.proof.plantId} grew ${r.proof.childLook} young fruit; its mother, Squash ${r.proof.motherId}, grew ${r.proof.motherLook} fruit. The food bank gets squash.`));
   }
-  return h('article', { class: `card req${complete ? ' done' : ''}` }, h('div', { class: 'portrait', svg: portrait(R.who, PORTRAIT_LABEL[R.who]) }), body);
+  return h('article', { class: `card req${complete ? ' done' : ''}` }, h('div', { class: 'portrait', svg: portrait(R.who, PORTRAIT_LABEL[R.who], complete ? 'laugh' : quote.mood) }), body);
 }
 
 // ------------------------------------------------------------------ library
@@ -359,12 +396,15 @@ export function libraryView(ctx) {
       if (!d) { pages.append(h('article', { class: 'card page locked' }, h('h3', {}, 'Not discovered yet'), h('p', { class: 'small' }, LIBRARY_HINTS[page.kind]))); return; }
       const subject = getPlant(s, d.plantId);
       const evidence = page.kind === 'strong' ? evidenceText({ evidence: d.evidence }) : null;
-      pages.append(h('article', { class: 'card page' }, h('h3', {}, page.title), h('p', {}, page.body),
+      pages.append(h('article', { class: 'card page' }, h('div', { class: 'page-art', svg: libraryArt(crop, page.kind) }), h('h3', {}, page.title), h('p', {}, page.body),
         h('p', { class: 'small muted' }, `Found with ${CROP_NAME[crop]} ${d.plantId}${subject ? '' : ' (older history not kept)'} · ${LOOK_TEXT[d.look].long}.`),
         evidence ? h('p', { class: 'small' }, evidence) : null));
     });
     wrap.append(h('section', { 'aria-label': `${CROP_NAME[crop]} pages` }, h('h2', {}, `${CROP_NAME[crop]}${s.unlocked[crop - 1] ? '' : ' (locked)'}`), pages));
   }
+  const convo = replayableScenes(s);
+  wrap.append(h('h2', {}, 'Conversations'), h('p', { class: 'small muted' }, 'Replay any conversation with Doña Lupe and Ellie that you have reached.'),
+    h('div', { class: 'row' }, convo.map((sc, k) => makeButton(ctx, sc.title.replace(/^Request finished: /, ''), () => ctx.scene(sc), { key: `convo-${k}`, always: true }))));
   wrap.append(h('h2', {}, 'Story cards'), h('p', { class: 'draft' }, STORY_STATUS));
   const cards = h('div', { class: 'pages' });
   STORIES.forEach((st, k) => {
@@ -425,5 +465,61 @@ export function settingsView(ctx) {
     h('p', {}, 'Seedkeepers keeps your progress only in this browser on this device. It has no accounts, ads, tracking, chat, camera or microphone, and it makes no network requests except loading its own files. Backups and Seed Codes leave the device only when you save or share them yourself.'),
     h('p', {}, h('span', { class: 'badge test' }, 'Test candidate'), ' This is an unreleased test build. Story cards are drafts awaiting review, and character scenes have not yet had community review.'),
     h('p', { class: 'small muted' }, 'Genetics model: corn Su1/su1-Ref (kernel type), beans Fin/fin (growth habit), squash L-2/l-2 (young fruit shade) in fixed teaching backgrounds. Keeping the young shade through maturity is a display simplification. No mutation.')));
+  return wrap;
+}
+
+// ------------------------------------------------------------------ help
+
+const HELP = [
+  ['How a morning works', [
+    'Time moves only when you press Next morning. Closing the game pauses it, and plants never die from neglect.',
+    'You have six waterings each morning. A plant grows overnight if it was watered that morning. With mulch, watering the morning before is enough. Unwatered plants simply wait.',
+    'Ripe plants wait without water until you harvest them. Harvest all ready gathers every ripe plant at once, and skips any harvest the shelf has no room for.',
+  ]],
+  ['Crossing corn', [
+    'When a plant shows "ear and tassel forming", bag its ear (so wind pollen cannot reach it) and, if you like, its tassel.',
+    'The next morning it flowers. Collect pollen from any flowering tassel, bagged or not, and put it on a bagged ear the same morning. Pollen does not keep overnight.',
+    'Using a plant\'s own pollen on its own ear is a self-cross; "Self-pollinate this ear" does both steps at once.',
+    'An unbagged ear is pollinated by the wind from every flowering, unbagged tassel, including its own.',
+    'Kernel type shows when you harvest the dry ear: smooth ● or wrinkled ✱.',
+  ]],
+  ['Crossing beans', [
+    'At the bud stage a bean shows its habit: keeps growing ↑ (indeterminate) or stops in flowers ✿ (determinate).',
+    'While it is at buds, you can cross it with another bean at buds or flowers. If you do nothing, it self-pollinates when it flowers. Beans never cross on their own.',
+    'Seed coats look alike. Grow the offspring to buds to see what they carry.',
+  ]],
+  ['Crossing squash', [
+    'Tape the female bud before it opens. A taped flower waits for you to hand-pollinate it with pollen from any squash showing male flowers (including itself).',
+    'If a taped flower is not pollinated it withers, and a new untaped bud follows. Each new bud needs new tape.',
+    'Untaped flowers are pollinated by every squash with open male flowers.',
+    'Fruit belongs to the mother plant. The seeds inside show their own shade only when they grow their own young fruit: dark ■ or light □.',
+  ]],
+  ['Words that help', [
+    'Allele: one version of a gene. Each plant carries two, one from each parent. Su and su are the two corn alleles here.',
+    'Genotype: the pair a plant carries, like Su/su. Phenotype (look): what you can see, like a smooth kernel.',
+    'Dominant: one copy is enough to show (Su, Fin, L-2). Recessive: shows only with two copies (su, fin, l-2).',
+    'Carrier: looks dominant but carries one recessive copy, like Su/su.',
+    'Self-cross: a plant pollinated by itself. Test cross: an unknown plant crossed with a known recessive one.',
+    'Punnett square: a grid of every way the parents\' alleles can combine. The game shows one when both parents are known.',
+    'Strong evidence: so many offspring with no recessive trait that a carrier parent would be very unlikely (less than 1 in 2,000). Still not proof.',
+  ]],
+  ['Seeds, sharing and backups', [
+    'The seed shelf holds 120 lots. Star favorites so they stay at the top, and compost lots you no longer need.',
+    'Share Seed Code copies one seed for a friend. Nothing leaves your shelf. A gift seed arrives without family history.',
+    'Your progress lives in this browser only. Download a backup from Settings now and then. Restore it from the profiles screen on any device.',
+  ]],
+  ['Controls and comfort', [
+    'Use Tab and Shift+Tab to move, Enter or Space to press, and arrow keys to move between garden plots. Escape closes a dialog.',
+    'List view describes every plot in words, for screen readers or when pictures are hard to see.',
+    'Settings: text size up to 200%, reduced motion, extra patterns for colors, read aloud, and separate music and sound volumes.',
+  ]],
+];
+
+export function helpView(ctx) {
+  const wrap = h('div', { class: 'stack' }, h('h1', {}, 'How to play'));
+  wrap.append(h('nav', { class: 'card', 'aria-label': 'Help topics' }, h('ul', { class: 'help-toc' }, HELP.map(([t], k) => h('li', {}, h('a', { href: `#help-${k}` }, t))))));
+  HELP.forEach(([title, paras], k) => wrap.append(h('section', { class: 'card', id: `help-${k}`, 'aria-labelledby': `help-h-${k}` },
+    h('h2', { id: `help-h-${k}` }, title), h('ul', {}, paras.map(p => h('li', {}, p))))));
+  wrap.append(makeButton(ctx, 'Read this page aloud', () => ctx.reader.say(HELP.map(([t, p]) => `${t}. ${p.join(' ')}`).join(' ')), { key: 'help-read', always: true }));
   return wrap;
 }

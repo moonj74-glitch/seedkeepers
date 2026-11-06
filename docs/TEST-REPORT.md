@@ -1,26 +1,32 @@
-# Seedkeepers v0.1.0: test report (SKv42)
+# Seedkeepers v0.1.5: test report
 
-Run date: 2026-10-27, in a Linux cloud container. Each category below is kept separate.
+Run date: 2026-11-05, in a Linux cloud container (earlier reports: 2026-10-27, 2026-10-31, 2026-11-01). Each category below is kept separate.
+
+This run is of v0.1.5 merged onto the repository's `main` branch, which already held the merged security work (pull requests 2 to 4: bounded save input, a separate PIN policy record, backup checks in a cancellable worker, and the editable backup boundary). The v0.1.5 changes are interface, story, art, docs and tests only, so that security code is unchanged here.
 
 ## 1. Automated tests against the actual implementation (executed)
 
 | Suite | Command | Result |
 |---|---|---|
-| Node unit and integration tests | `npm test` | **123 of 123 pass** |
-| Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **5 of 5 pass** |
-| Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **18 of 18 pass** |
+| Node unit and integration tests | `npm test` | **155 of 155 pass** |
+| Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **4 of 5 pass** (see note) |
+| Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **22 of 22 pass** |
+
+Note on the save-runtime failure: the check "new profile saves to real localStorage under Web Locks" still expects only the four older storage keys. The PIN policy work on `main` added two more (`security-a`, `security-b`), so this check fails on `main` itself, before any v0.1.5 change. It is a stale expectation in the test, not a game fault. A one-line fix exists on the separate, unmerged branch `feature/first-cross-clarity` (commit dd43f61) and is not copied here.
 
 All browser runs used **headless desktop Chromium** through Playwright. That's the only browser engine installed here. WebKit (the Safari engine) and Firefox weren't available, so they weren't run.
 
-What the 123 Node tests cover:
+What the 155 Node tests cover (the 143 on `main` plus 12 added in v0.1.1 to v0.1.5):
 
 - **Simulation:** the rules of all three crops; the guided example; skipping the guide; the five requests and nine Library pages.
 - **Full games:** eight complete games played start to finish by a scripted player, with rules checked after every action.
 - **Saves:** Save Code round trips; 17 kinds of tampered save; strict parser failures; the nine Seed Code vectors; PIN gates; storage, recovery and tab-lock behavior using test doubles.
 - **Interface text:** displayed text never depends on hidden genotypes or actual fathers.
 - **Packaging:** the offline file list matches the site, paths are relative, and there are no external or tracking calls.
+- **Story (new in v0.1.2):** every line has a valid speaker and drawn expression; there's a content guard against cultural or ceremonial material; scenes play in the right order; request 2 and 4 scenes match the answer given; replay follows saved progress. Hints and request quotes follow the same content rules, and hints are covered by the hidden-truth leak test. A guard rejects describing or labeling bean habit as climbing (SKv40).
+- **Fuzzing (new in v0.1.1):** 30 runs of 900 random, often invalid, actions each. Six of the runs start from real late-game states. Every accepted state passed full validation, and every refused action changed nothing. Also 600 randomly corrupted Save Codes and 5,000 random Seed Code strings: none crashed, and none was accepted wrongly.
 
-What the 18 end-to-end browser checks did through the real interface:
+What the 22 end-to-end browser checks did through the real interface:
 
 - **Guide:** played the guide by clicking. The reveal showed 11, 13 and 9 wrinkled kernels (33 of 144, 22.92%), "It was hiding!", and the Teosinte draft card. Requests 1 and 3 were completed by donating.
 - **Skip path:** starter packets, planting, Water all, Next morning, Harvest all ready.
@@ -36,6 +42,8 @@ What the 18 end-to-end browser checks did through the real interface:
 - **Phone width:** at 375px wide and 200% text there's no horizontal scrolling. Reduced motion and color patterns toggle. Taps work (with touch emulation).
 - **Offline and subfolder:** hosted under `/games/seedkeepers/`, the service worker scope was that folder only, "Available offline" appeared after full caching, and the game reopened offline with progress intact.
 - **Updates:** an update waited for the player, installed only after "Update now", and progress saved first.
+- **New in v0.1.1:** one-tap corn self-pollination, the Help page, shelf sorting and the next-step card. A monkey test made 400 random clicks across every screen and dialog of a restored mid-game save: no page errors, and the final state was fully valid. Text contrast met WCAG AA on every screen in both light and dark themes.
+- **New in v0.1.2:** stepped through the welcome conversation line by line (both speakers, portraits shown) and replayed it from the Library. Scenes appear in order during the guide, the skip path, donations and Squash surprise.
 
 ## 2. Emulation only (executed, but not a real-device result)
 

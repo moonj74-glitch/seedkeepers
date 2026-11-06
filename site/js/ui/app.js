@@ -6,14 +6,15 @@ import { CROP_NAME } from '../core/model.js';
 import { MAX_RAW_CODE_CHARS } from '../save/savecode.js';
 import { h, clear, announce, openDialog, dialogOpen } from './dom.js';
 import { Sound, Reader } from './audio.js';
-import { kernelGrid, portrait, profileIcon } from './art.js';
+import { kernelGrid, portrait, profileIcon, DEFS, plotArt, sceneArt, harvestArt, storyArt } from './art.js';
+import { scenesFor, SCENES, NAMES, SCENE_STATUS, predictionLine } from './story.js';
 import {
   PROFILE_NAMES, plantName, plantOrigin, knowledgeText, LOOK_TEXT, PREDICTION_TEXT, harvestSummary, eventText, goalText,
-  ANSWERS, REQUESTS, ellieResponse, lupeLabelText, STORIES, STORY_STATUS, lotTitle, lotOrigin, attemptText,
+  ANSWERS, REQUESTS, STORIES, STORY_STATUS, lotTitle, lotOrigin, attemptText,
 } from './text.js';
-import { gardenView, seedsView, requestsView, libraryView, settingsView } from './views.js';
+import { gardenView, seedsView, requestsView, libraryView, settingsView, helpView } from './views.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.5';
 
 function safeStorage() {
   try { const ls = globalThis.localStorage; return ls || null; } catch { return null; }
@@ -56,6 +57,24 @@ function trackActive() {
   if (ms >= 1 && session.state && session.mode !== 'readonly') session.dispatch(session.gesture(), { type: 'addActiveTime', ms });
 }
 
+// Dialogs that should follow each other (reveal, scene, story card) wait in a queue.
+ui.queue = [];
+function enqueue(open) { ui.queue.push(open); }
+function drain() {
+  if (dialogOpen() || !ui.queue.length || !session.state || session.locked) return;
+  ui.queue.shift()();
+}
+document.addEventListener('sk-dialog-closed', () => setTimeout(drain, 0));
+
+// Story cards follow the guide's wrap-up and come before unlock and request scenes.
+function queueStory(events) {
+  const scenes = scenesFor(events, session.state);
+  for (const scene of scenes.filter(sc => sc.stage <= 1)) enqueue(() => showScene(scene));
+  for (const e of events) if (e.type === 'story') enqueue(() => showStory(e.story));
+  for (const scene of scenes.filter(sc => sc.stage > 1)) enqueue(() => showScene(scene));
+  setTimeout(drain, 0);
+}
+
 function handleEvents(events = []) {
   let discovered = false;
   const msgs = [];
@@ -66,8 +85,54 @@ function handleEvents(events = []) {
   }
   if (discovered) sound.play('discover');
   if (msgs.length) toast(msgs.join(' '));
-  for (const e of events) if (e.type === 'story') ui.pendingStory = e.story;
+  queueStory(events);
 }
+
+function sceneBanner() {
+  const s = session.state;
+  const done = s.requests.map(r => r.status === 'complete');
+  return sceneArt({ done, jars: Math.floor(s.requests[0].donated / 2), label: gardenSceneLabel(s) });
+}
+function gardenSceneLabel(s) {
+  const done = s.requests.map(r => r.status === 'complete');
+  const parts = ['The seed library garden'];
+  if (done[0]) parts.push('cornmeal jars fill the porch shelf');
+  if (done[1]) parts.push("Ellie's notebook sits on the bench");
+  if (done[2]) parts.push('a festival banner hangs on the fence');
+  if (done[3]) parts.push('the bean jar in the window has a new label');
+  if (done[4]) parts.push('a crate of squash waits for the food bank');
+  return parts.join(', ') + '.';
+}
+ctx.sceneBanner = sceneBanner;
+
+// One conversation, one line at a time. Skip closes it.
+function showScene(scene) {
+  let k = 0;
+  const pic = h('div', { class: 'scene-who' });
+  const name = h('p', { class: 'scene-name' });
+  const text = h('p', { class: 'scene-text', 'aria-live': 'polite' });
+  const count = h('p', { class: 'small muted scene-count' });
+  const next = h('button', { type: 'button', class: 'primary', 'data-key': 'scene-next' });
+  const show = () => {
+    const line = scene.lines[k];
+    pic.innerHTML = portrait(line.who, NAMES[line.who], line.mood);
+    name.textContent = NAMES[line.who];
+    text.textContent = line.text;
+    count.textContent = `${k + 1} of ${scene.lines.length}`;
+    next.textContent = k + 1 < scene.lines.length ? 'Next' : 'Done';
+    reader.say(`${NAMES[line.who]}: ${line.text}`);
+  };
+  const d = openDialog({
+    title: scene.title, wide: true, closeLabel: 'Skip',
+    body: h('div', { class: 'scene' }, h('div', { class: 'scene-banner', svg: sceneBanner() }),
+      h('div', { class: 'scene-line' }, pic, h('div', { class: 'bubble' }, name, text)), h('div', { class: 'row scene-foot' }, next, count),
+      h('p', { class: 'small muted' }, SCENE_STATUS)),
+  });
+  next.addEventListener('click', () => { if (k + 1 < scene.lines.length) { k++; show(); } else d.close(); });
+  show();
+  next.focus();
+}
+ctx.scene = showScene;
 
 // Every player action goes through one fresh gesture token (or a token captured when a dialog opened).
 function act(type, args = {}, opts = {}) {
@@ -86,7 +151,7 @@ function act(type, args = {}, opts = {}) {
   if (r.result && r.result.warning) toast(r.result.warning);
   if (r.result && r.result.message && type !== 'harvestAll') toast(r.result.message);
   render();
-  if (ui.pendingStory !== undefined && !dialogOpen()) { const k = ui.pendingStory; ui.pendingStory = undefined; showStory(k); }
+  drain();
   return r;
 }
 ctx.act = act;
@@ -114,9 +179,29 @@ ctx.nextMorning = () => {
     if (e.type === 'withered') parts.push(`The taped flower in plot ${e.plot + 1} withered.`);
   }
   for (let i = 0; i < 9; i++) ui.grew.add(i);
+  sunrise();
   handleEvents(ev.filter(e => e.type !== 'new-bud'));
   if (ev.some(e => e.type === 'new-bud')) parts.push(LINES.newBud);
   toast(parts.join(' '));
+};
+
+// A brief sunrise wash over the page (skipped under reduced motion; never blocks input).
+function sunrise() {
+  const set = session.state && session.state.profile.settings;
+  if ((set && set.reducedMotion) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const el = h('div', { class: 'sunrise', 'aria-hidden': 'true' });
+  document.body.append(el);
+  setTimeout(() => el.remove(), 900);
+}
+
+ctx.selfCorn = i => {
+  const s = session.state;
+  const id = s.plots[i].plantId;
+  if (!s.pollen.some(x => x.plantId === id)) {
+    const r = act('collectPollen', { plot: i }, { quiet: true });
+    if (!r.ok) return;
+  }
+  act('handPollinate', { plot: i, donorId: id }, { sound: 'plant' });
 };
 
 ctx.harvest = i => { const r = act('harvest', { plot: i }, { sound: 'harvest', quiet: true }); if (r.ok) showReveal([r.result], r.result.events); };
@@ -133,10 +218,14 @@ function showReveal(results, events) {
   if (guided) body.append(h('p', { class: 'draft' }, LINES.guided));
   const finished = events.some(e => e.type === 'tutorial' && e.state === 'complete');
   for (const r of results) {
-    const card = h('div', { class: 'card' }, h('h3', {}, `Plot ${r.plot + 1}: ${CROP_NAME[r.crop]} harvest`), h('p', {}, harvestSummary(r)));
+    const card = h('div', { class: 'card' }, h('div', { class: 'harvest-art', svg: harvestArt(r.crop) }), h('h3', {}, `Plot ${r.plot + 1}: ${CROP_NAME[r.crop]} harvest`), h('p', {}, harvestSummary(r)));
     if (r.crop === 1) {
       card.append(h('div', { class: 'kernels', role: 'img', 'aria-label': `${r.smooth} smooth and ${r.wrinkled} wrinkled kernels`, svg: kernelGrid([{ look: 'smooth', count: r.smooth }, { look: 'wrinkled', count: r.wrinkled }], r.smooth + r.wrinkled) }));
-      if (r.prediction) card.append(h('p', {}, `You predicted: ${PREDICTION_TEXT[r.prediction]}. Result: ${PREDICTION_TEXT[r.outcome]}. ${r.prediction === r.outcome ? 'Your prediction matched.' : r.prediction === 'unsure' ? '' : 'Not what you predicted, and that is useful too.'}`));
+      if (r.prediction) {
+        card.append(h('p', {}, `You predicted: ${PREDICTION_TEXT[r.prediction]}. Result: ${PREDICTION_TEXT[r.outcome]}.`));
+        const line = predictionLine(r.prediction === 'unsure' ? 'unsure' : r.prediction === r.outcome ? 'match' : 'miss', r.batchId);
+        card.append(h('div', { class: 'mini-line' }, h('div', { class: 'mini-who', svg: portrait(line.who, NAMES[line.who], line.mood) }), h('p', {}, `${NAMES[line.who]}: "${line.text}"`)));
+      }
     } else if (r.prediction) card.append(h('p', { class: 'small' }, `Your prediction (${PREDICTION_TEXT[r.prediction]}) gets checked when these seeds grow.`));
     body.append(card);
   }
@@ -150,14 +239,13 @@ function showReveal(results, events) {
   const evText = events.map(eventText).filter(Boolean);
   if (evText.length) body.append(h('p', {}, evText.join(' ')));
   if (events.some(e => e.type === 'discovery' || e.type === 'request-complete')) sound.play('discover');
-  for (const e of events) if (e.type === 'story') ui.pendingStory = e.story;
+  queueStory(events);
   reader.say(`Harvest. ${results.map(harvestSummary).join(' ')}`);
   openDialog({
     title: finished ? 'Guided harvest reveal' : 'Harvest reveal', body, wide: true,
     onClose: () => {
       if (session.state && session.state.lots.some(l => !l.revealed)) session.dispatch(session.gesture(), { type: 'ackReveal' });
       render();
-      if (ui.pendingStory !== undefined) { const k = ui.pendingStory; ui.pendingStory = undefined; setTimeout(() => showStory(k), 0); }
     },
   });
 }
@@ -167,7 +255,7 @@ function showStory(k) {
   reader.say(`${st.title}. ${st.body}`);
   openDialog({
     title: `Story card: ${st.title}`,
-    body: h('div', { class: 'stack' }, h('p', { class: 'draft' }, STORY_STATUS), h('p', {}, st.body),
+    body: h('div', { class: 'stack' }, h('div', { class: 'story-art', svg: storyArt(k) }), h('p', { class: 'draft' }, STORY_STATUS), h('p', {}, st.body),
       h('p', { class: 'small muted' }, `Source leads to verify: ${st.sources.join('; ')}.`)),
   });
 }
@@ -229,9 +317,7 @@ ctx.answer = ri => {
       onClick: () => {
         const r = act('answerRequest', { request: ri, answer: value }, { token, quiet: true });
         if (!r.ok) return r.code === 'stale' ? undefined : true;
-        const msg = ri === 1 ? `Ellie: "${ellieResponse(value)}"` : lupeLabelText(value);
-        handleEvents(r.result.events);
-        setTimeout(() => openDialog({ title: 'Request finished', body: h('p', {}, msg), onClose: () => { if (ui.pendingStory !== undefined) { const k = ui.pendingStory; ui.pendingStory = undefined; setTimeout(() => showStory(k), 0); } } }), 0);
+        handleEvents(r.result.events); // the request scene plays when this dialog closes
         return undefined;
       },
     })),
@@ -498,7 +584,7 @@ function header() {
     session.writeStatus === 'idle' ? (session.dirty ? 'Saving soon…' : 'Saved') : 'Not saved';
   const bar = h('header', { class: 'topbar' },
     h('p', { class: 'brand' }, 'Seedkeepers ', h('span', { class: 'badge test' }, 'Test candidate')),
-    s ? h('span', { class: 'status' }, `${PROFILE_NAMES[s.profile.labelPreset - 1]} · Morning ${s.morning}`) : null,
+    s ? h('span', { class: 'status day' }, h('span', { class: 'sun', 'aria-hidden': 'true' }, '☀'), `${PROFILE_NAMES[s.profile.labelPreset - 1]} · Morning ${s.morning}`) : null,
     s ? h('span', { class: 'status', 'aria-label': `Save status: ${status}` }, status) : null,
     h('span', { class: 'spacer' }),
     s ? h('button', { type: 'button', 'data-key': 'what', onclick: () => {
@@ -538,7 +624,7 @@ async function takeover() {
 }
 
 function tabs() {
-  const items = [['garden', 'Garden'], ['seeds', 'Seeds'], ['requests', 'Requests'], ['library', 'Library'], ['settings', 'Settings']];
+  const items = [['garden', 'Garden'], ['seeds', 'Seeds'], ['requests', 'Requests'], ['library', 'Library'], ['help', 'Help'], ['settings', 'Settings']];
   const open = session.state.requests.filter(r => r.status === 'available').length;
   return h('nav', { class: 'tabs', 'aria-label': 'Sections' }, items.map(([k, l]) => h('button', {
     type: 'button', 'data-key': `tab-${k}`, 'aria-current': ui.view === k ? 'page' : null, onclick: () => ctx.go(k),
@@ -565,7 +651,7 @@ function render() {
   else {
     app.append(header(), notices(), tabs());
     const main = h('main', { id: 'main', tabindex: '-1' });
-    const view = { garden: gardenView, seeds: seedsView, requests: requestsView, library: libraryView, settings: settingsView }[ui.view] || gardenView;
+    const view = { garden: gardenView, seeds: seedsView, requests: requestsView, library: libraryView, help: helpView, settings: settingsView }[ui.view] || gardenView;
     main.append(view(ctx));
     app.append(main);
     const s = session.state;
@@ -587,7 +673,7 @@ ctx.render = render;
 function profilesScreen() {
   const wrap = h('main', { id: 'main', class: 'stack', tabindex: '-1' });
   wrap.append(h('h1', {}, 'Seedkeepers ', h('span', { class: 'badge test' }, 'Test candidate')),
-    h('p', {}, 'Grow corn, beans and squash. Make crosses, predict, and find out what was hiding in the seeds.'));
+    h('p', {}, 'Grow corn, beans and squash. Make crosses, predict, and find out what was hiding in the seeds.'), heroRow());
   const persist = session.canPersist();
   if (!persist) wrap.append(h('div', { class: 'notice', role: 'status' }, MESSAGES.notSaving));
   const list = session.list();
@@ -617,6 +703,16 @@ function profilesScreen() {
   return wrap;
 }
 
+function heroRow() {
+  const base = { wateredAt: null, mulched: false, earBagged: false, tasselBagged: false, budSerial: 1, budTaped: false, prediction: null };
+  const demo = [
+    [{ ...base, age: 3, femalePhase: 'none', pollination: { ticks: 1 } }, { crop: 1, look: 'smooth' }],
+    [{ ...base, age: 4, femalePhase: 'none', pollination: { ticks: 2 } }, { crop: 2, look: 'indeterminate' }],
+    [{ ...base, age: 3, femalePhase: 'fruit', pollination: { ticks: 1 } }, { crop: 3, look: 'dark' }],
+  ];
+  return h('div', { class: 'hero', 'aria-hidden': 'true' }, demo.map(([plot, plant]) => h('div', { svg: plotArt(plot, plant, { morning: -1 }) })));
+}
+
 function newProfileDialog() {
   const sel = h('select', { id: 'np-name' }, PROFILE_NAMES.map((n, k) => h('option', { value: String(k + 1) }, n)));
   let icon = 1;
@@ -634,7 +730,9 @@ function newProfileDialog() {
       if (!r.ok) { toast(r.error, 'error'); return true; }
       ui.view = 'garden'; ui.plot = null;
       if (r.mode === 'unsaved') toast(MESSAGES.notSaving);
+      if (session.state.tutorial === 'not-started') enqueue(() => showScene(SCENES.intro));
       render();
+      setTimeout(drain, 0);
       return undefined;
     } }],
   });
@@ -738,7 +836,23 @@ window.addEventListener('pagehide', () => { activeImport?.cancel(); session.page
 window.addEventListener('pointerdown', () => sound.wake(), { once: false, passive: true });
 window.addEventListener('keydown', () => sound.wake(), { passive: true });
 
+// Safety net: if the display code ever fails, say so plainly, keep saved progress, and offer a backup.
+function crashed(message) {
+  if (ui.crash) return;
+  ui.crash = String(message || 'Unknown error');
+  try { session.flush(); } catch { /* keep going */ }
+  const box = h('div', { class: 'notice bad crash', role: 'alert' },
+    h('span', {}, 'Something went wrong in the game display. Progress already saved is safe.'),
+    h('div', { class: 'row' },
+      session.state && !session.locked ? h('button', { type: 'button', onclick: () => ctx.downloadBackup() }, 'Download backup') : null,
+      h('button', { type: 'button', onclick: () => location.reload() }, 'Reload the game')));
+  document.body.prepend(box);
+}
+window.addEventListener('error', e => crashed(e.message));
+window.addEventListener('unhandledrejection', e => crashed(e.reason && e.reason.message));
+
 async function boot() {
+  document.body.insertAdjacentHTML('afterbegin', DEFS);
   render();
   const list = session.list();
   const ok = list.profiles.filter(p => p.status === 'ok' && p.listed);

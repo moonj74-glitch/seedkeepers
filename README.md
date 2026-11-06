@@ -8,6 +8,12 @@ An offline plant-genetics garden game: corn, beans and squash, built to the SKv4
 - **Phase 2 (done):** save format, Save Codes, Seed Codes, PIN, profiles, recovery and tab locking (`site/js/save/`, `site/js/runtime/`).
 - **Phase 3 (done):** the playable interface, original art, synthesized audio, accessibility, backups and restore, offline caching, deferred updates and packaging (`site/index.html`, `site/js/ui/`, `site/sw.js`).
 
+- **v0.1.1:** redrawn art, a dark theme, a Help page, a next-step card, one-tap corn self-pollination, shelf sorting and paging, a crash safety net, and fuzz, monkey and contrast tests. Rules and save format are unchanged.
+- **v0.1.2:** story scenes with Doña Lupe and Ellie at key moments (replayable from the Library), six expressions per character, an illustrated seed-library scene that changes with progress, and a story-card fact check (`docs/STORY-RESEARCH.md`). Rules and save format are unchanged.
+- **v0.1.3:** character hints on the garden page, request quotes, seed icons, harvest close-ups, Library diagrams, story-card illustrations, and a sunrise on Next morning.
+- **v0.1.4:** spec correction. The indeterminate bean is no longer drawn or described as climbing (see DECISIONS item 53). Replaces v0.1.3.
+- **v0.1.5:** story-card wording revised after an independent Perplexity fact check (see `docs/STORY-RESEARCH.md`). Cards remain drafts that need review.
+
 See `OPENING.md` to run it, and `docs/TEST-REPORT.md` for what has and hasn't been tested.
 
 ## Layout
