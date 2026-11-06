@@ -78,6 +78,14 @@ main { padding: 12px; max-width: 1100px; margin: 0 auto; outline: none; }
 .donor { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 6px 0; background: #fff; }
 .punnett { border-collapse: collapse; margin: 6px 0; }
 .punnett td, .punnett th { border: 1px solid #b7ab8c; padding: 4px 8px; text-align: center; }
+.guide-predict { margin: 6px 0; }
+.next-experiment summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; list-style-position: inside; }
+.next-experiment summary::before { content: '▸'; margin-right: 6px; }
+.next-experiment[open] summary::before { content: '▾'; }
+.next-experiment summary::-webkit-details-marker { display: none; }
+.next-experiment summary { list-style: none; }
+.lesson p { margin: .45em 0; }
+.prediction-result { font-weight: 600; }
 .garden-list { width: 100%; border-collapse: collapse; }
 .garden-list th, .garden-list td { border-bottom: 1px solid var(--line); padding: 6px; text-align: left; vertical-align: top; }
 .world { display: flex; flex-wrap: wrap; gap: 8px; }
