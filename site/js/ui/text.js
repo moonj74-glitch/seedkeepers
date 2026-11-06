@@ -413,6 +413,15 @@ export function harvestSummary(r) {
   return `${OFFSPRING[r.crop]} seeds. Their seed coats all look alike. Grow them to see their trait.`;
 }
 
+// After a corn harvest (not the guided one): one next experiment, from what the new lots look like and their own
+// knowledge only (never hidden genotypes or actual fathers).
+export function cornNextStep(lots) {
+  const unsure = lots.some(l => l.crop === 1 && l.look === 'smooth' && !isSingle(l.knowledge.possibilities));
+  return unsure
+    ? 'Next idea: some of these smooth kernels might be Su/su, hiding a wrinkled copy. To find out, grow one and self-pollinate it: bag its ear, collect its own pollen, then choose the same plant as the father.'
+    : 'Next idea: plant some of these kernels to grow the next generation, or cross one with another plant and predict what its ear will show.';
+}
+
 export function shelfText(s) {
   const n = s.lots.length;
   return `Seed shelf: ${n} of 120 lots${n >= 110 ? ' (nearly full)' : ''}`;
@@ -430,7 +439,7 @@ export function lotSummary(s, lot) {
 
 export function eventText(e) {
   switch (e.type) {
-    case 'discovery': return `New Library page: ${LIBRARY.find(l => l.crop === e.crop && l.kind === e.kind).title}.`;
+    case 'discovery': { const t = LIBRARY.find(l => l.crop === e.crop && l.kind === e.kind).title; return `New Library page: ${t}${/[.?!]$/.test(t) ? '' : '.'}`; }
     case 'unlock': return `${CROP_NAME[e.crop]} unlocked! The Seeds page has ${{ 1: 'corn', 2: 'bean', 3: 'squash' }[e.crop]} starter packets and explains what ${CROP_NAME[e.crop].toLowerCase()} show.`;
     case 'story': return `Story card opened: ${STORIES[e.story].title}.`;
     case 'request-complete': return `Request ${e.request} finished: ${REQUESTS[e.request - 1].title}.`;

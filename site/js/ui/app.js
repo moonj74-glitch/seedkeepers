@@ -11,11 +11,11 @@ import { scenesFor, SCENES, NAMES, SCENE_STATUS, predictionLine } from './story.
 import {
   PROFILE_NAMES, plantName, plantOrigin, knowledgeText, LOOK_TEXT, harvestSummary, eventText, goalText,
   ANSWERS, REQUESTS, ellieResponse, lupeLabelText, STORIES, STORY_STATUS, lotTitle, lotOrigin, attemptText,
-  predictionWords, predictionFeedback, harvestLesson, firstCrossLesson, hiddenTraitText, nextExperiment, answerHelp, OBSERVE_WHEN,
+  predictionWords, predictionFeedback, harvestLesson, firstCrossLesson, hiddenTraitText, nextExperiment, answerHelp, OBSERVE_WHEN, lotSummary, cornNextStep,
 } from './text.js';
 import { gardenView, seedsView, requestsView, libraryView, settingsView, helpView } from './views.js';
 
-const VERSION = '0.1.5';
+const VERSION = '0.1.6';
 
 function safeStorage() {
   try { const ls = globalThis.localStorage; return ls || null; } catch { return null; }
@@ -85,7 +85,7 @@ function handleEvents(events = []) {
     if (e.type === 'discovery' || e.type === 'request-complete') discovered = true;
   }
   if (discovered) sound.play('discover');
-  if (msgs.length) toast(msgs.join(' '));
+  if (msgs.length) toast([...new Set(msgs)].join(' '));
   queueStory(events);
 }
 
@@ -163,7 +163,7 @@ ctx.setSetting = (key, value) => {
 };
 
 ctx.go = view => { ui.view = view; render(); document.getElementById('main')?.focus(); };
-ctx.focusPanel = () => { const p = document.getElementById('plot-panel'); if (p && window.matchMedia('(max-width: 899px)').matches) p.scrollIntoView({ block: 'nearest' }); };
+ctx.focusPanel = () => { const p = document.getElementById('plot-panel'); if (p && window.matchMedia('(max-width: 899px)').matches) p.scrollIntoView({ block: 'start' }); };
 
 ctx.nextMorning = () => {
   const r = act('nextMorning', {}, { sound: 'morning', quiet: true });
@@ -235,6 +235,7 @@ function showReveal(results, events) {
   const motherLook = r => { const lot = s.lots.find(l => l.batchId === r.batchId); const m = lot && getPlant(s, lot.motherId); return m && m.observed ? m.look : null; };
   // The guided second harvest shares one prediction across its three ears; say it once.
   const shared = finished && results.every(r => r.prediction === results[0].prediction) ? results[0].prediction : undefined;
+  const newCornLots = []; // later (unguided) corn harvests: one next idea for the whole reveal
   for (const r of results) {
     const card = h('div', { class: 'card' }, h('div', { class: 'harvest-art', svg: harvestArt(r.crop) }), h('h3', {}, `Plot ${r.plot + 1}: ${CROP_NAME[r.crop]} harvest`), h('p', {}, harvestSummary(r)));
     if (r.crop === 1) {
@@ -249,10 +250,19 @@ function showReveal(results, events) {
       else if (!r.tutorial) {
         const lesson = harvestLesson(s, r, events);
         if (lesson.length) card.append(h('p', { class: 'small' }, h('strong', {}, 'What this shows: '), lesson.join(' ')));
+        // What the harvest gave you to work with next: the new lots and what is known about them (the same text
+        // as the Seeds page), then one next experiment.
+        const lots = s.lots.filter(l => l.batchId === r.batchId && l.crop === r.crop);
+        if (lots.length) {
+          card.append(h('h4', {}, 'Your new seeds'),
+            h('ul', { class: 'new-lots' }, lots.map(l => { const sum = lotSummary(s, l); return h('li', {}, `${sum.look.symbol} ${sum.title} (${sum.count}): ${sum.knowledge}.`); })));
+          newCornLots.push(...lots);
+        }
       }
     } else if (r.prediction) card.append(h('p', { class: 'small' }, `Your prediction (${predictionWords(r.crop, r.prediction)}) gets checked when these seeds grow. ${OBSERVE_WHEN[r.crop]}`));
     body.append(card);
   }
+  if (newCornLots.length) body.append(h('p', { class: 'next-idea' }, cornNextStep(newCornLots)));
   if (finished) {
     const w = results.reduce((n, r) => n + r.wrinkled, 0), t = results.reduce((n, r) => n + r.smooth + r.wrinkled, 0);
     const fb = shared ? predictionFeedback({ crop: 1, prediction: shared, outcome: w === 0 ? 'allDominant' : w === t ? 'allRecessive' : 'mixed' }, 'smooth', 'the ears show') : null;
@@ -265,7 +275,8 @@ function showReveal(results, events) {
     if (next) body.append(h('div', { class: 'card' }, h('h3', {}, next.title.replace('Next experiment', 'Try next')), next.lines.map(l => h('p', { class: 'small' }, l)),
       h('p', { class: 'small muted' }, 'These steps stay in the Garden until you finish Ellie\'s bet.')));
   }
-  const evText = events.map(eventText).filter(Boolean);
+  // One line per distinct message, skipping any the cards above already say (e.g. "Strong evidence, not proof.").
+  const evText = [...new Set(events.map(eventText).filter(Boolean))].filter(t => !body.textContent.includes(t));
   if (evText.length) body.append(h('p', {}, evText.join(' ')));
   if (events.some(e => e.type === 'discovery' || e.type === 'request-complete')) sound.play('discover');
   queueStory(events);
@@ -652,12 +663,26 @@ async function takeover() {
   render();
 }
 
+// Small line icons for the section bar (decorative; each button's text is its name).
+const TAB_ICONS = {
+  garden: '<path d="M12 21v-9"/><path d="M12 12c0-4 3-6 7-6 0 4-3 6-7 6z"/><path d="M12 15c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/><path d="M5 21h14"/>',
+  seeds: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 8h14"/><ellipse cx="12" cy="14.5" rx="2.6" ry="3.4"/>',
+  requests: '<path d="M8 4h8v3H8z"/><path d="M8 5.5H6a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6.5a1 1 0 0 0-1-1h-2"/><path d="M8.5 12l2 2 4-4"/><path d="M8.5 17h7"/>',
+  library: '<path d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5z"/><path d="M12 6v13.5"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.6"/><circle cx="12" cy="17" r=".6" fill="currentColor"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
+};
+const tabIcon = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${TAB_ICONS[k]}</svg>`;
+
 function tabs() {
   const items = [['garden', 'Garden'], ['seeds', 'Seeds'], ['requests', 'Requests'], ['library', 'Library'], ['help', 'Help'], ['settings', 'Settings']];
   const open = session.state.requests.filter(r => r.status === 'available').length;
   return h('nav', { class: 'tabs', 'aria-label': 'Sections' }, items.map(([k, l]) => h('button', {
     type: 'button', 'data-key': `tab-${k}`, 'aria-current': ui.view === k ? 'page' : null, onclick: () => ctx.go(k),
-  }, k === 'requests' && open ? `${l} (${open})` : l)));
+    // The count shows as a small badge; the name reads "Requests (4)".
+    'aria-label': k === 'requests' && open ? `${l} (${open})` : null,
+  }, h('span', { class: 'tab-icon', svg: tabIcon(k) }), h('span', { class: 'tab-label' }, l),
+  k === 'requests' && open ? h('span', { class: 'tab-count', 'aria-hidden': 'true' }, String(open)) : null)));
 }
 
 function applySettings() {
@@ -665,6 +690,8 @@ function applySettings() {
   document.documentElement.style.fontSize = `${set.text}%`;
   document.documentElement.classList.toggle('reduced-motion', set.reducedMotion);
   document.documentElement.classList.toggle('colorblind', set.colorblind);
+  // Large text keeps the wrapped section buttons; the phone tab bar is for standard sizes.
+  document.documentElement.classList.toggle('large-text', set.text >= 150);
   sound.setVolumes(set.music, set.effects);
   reader.enabled = set.readAloud;
 }

@@ -1,22 +1,28 @@
-# Seedkeepers v0.1.5: test report
+# Seedkeepers v0.1.6: test report
 
-Run date: 2026-11-05, in a Linux cloud container (earlier reports: 2026-10-27, 2026-10-31, 2026-11-01). Each category below is kept separate.
+Run date: 2026-11-06, in a Linux cloud container (earlier reports: 2026-10-27, 2026-10-31, 2026-11-01, 2026-11-05). Each category below is kept separate.
 
-This run is of v0.1.5 merged onto the repository's `main` branch, which already held the merged security work (pull requests 2 to 4: bounded save input, a separate PIN policy record, backup checks in a cancellable worker, and the editable backup boundary). The v0.1.5 changes are interface, story, art, docs and tests only, so that security code is unchanged here.
+v0.1.6 is built on `main` after pull request 5 (v0.1.5), with three additions:
+
+- **The learning-loop pass:** the unmerged branch `feature/first-cross-clarity` (commits dc56a9a and dd43f61).
+- **The later corn harvest reveal:** adapted from `claude/seedkeepers-corn-next-step` (ea43a8a).
+- **Interface polish (section 7):** the phone tab bar, the garden layout, reveal wording and contrast.
+
+The simulation core, the save code, the save field set and the security code from pull requests 2 to 4 are unchanged.
 
 ## 1. Automated tests against the actual implementation (executed)
 
 | Suite | Command | Result |
 |---|---|---|
-| Node unit and integration tests | `npm test` | **155 of 155 pass** |
-| Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **4 of 5 pass** (see note) |
-| Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **22 of 22 pass** |
+| Node unit and integration tests | `npm test` | **167 of 167 pass** |
+| Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **5 of 5 pass** |
+| Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **26 of 26 pass** |
 
-Note on the save-runtime failure: the check "new profile saves to real localStorage under Web Locks" still expects only the four older storage keys. The PIN policy work on `main` added two more (`security-a`, `security-b`), so this check fails on `main` itself, before any v0.1.5 change. It is a stale expectation in the test, not a game fault. A one-line fix exists on the separate, unmerged branch `feature/first-cross-clarity` (commit dd43f61) and is not copied here.
+The save-runtime check that failed on `main` (it expected the four storage keys from before the PIN-policy slots) passes now, with the fix from `feature/first-cross-clarity` (dd43f61).
 
 All browser runs used **headless desktop Chromium** through Playwright. That's the only browser engine installed here. WebKit (the Safari engine) and Firefox weren't available, so they weren't run.
 
-What the 155 Node tests cover (the 143 on `main` plus 12 added in v0.1.1 to v0.1.5):
+What the 167 Node tests cover (the 155 from v0.1.5, 11 from the learning-loop pass, and 1 for the later harvest reveal):
 
 - **Simulation:** the rules of all three crops; the guided example; skipping the guide; the five requests and nine Library pages.
 - **Full games:** eight complete games played start to finish by a scripted player, with rules checked after every action.
@@ -26,7 +32,7 @@ What the 155 Node tests cover (the 143 on `main` plus 12 added in v0.1.1 to v0.1
 - **Story (new in v0.1.2):** every line has a valid speaker and drawn expression; there's a content guard against cultural or ceremonial material; scenes play in the right order; request 2 and 4 scenes match the answer given; replay follows saved progress. Hints and request quotes follow the same content rules, and hints are covered by the hidden-truth leak test. A guard rejects describing or labeling bean habit as climbing (SKv40).
 - **Fuzzing (new in v0.1.1):** 30 runs of 900 random, often invalid, actions each. Six of the runs start from real late-game states. Every accepted state passed full validation, and every refused action changed nothing. Also 600 randomly corrupted Save Codes and 5,000 random Seed Code strings: none crashed, and none was accepted wrongly.
 
-What the 22 end-to-end browser checks did through the real interface:
+What the 26 end-to-end browser checks did through the real interface (22 from v0.1.5, 1 from the learning-loop pass, 3 new in v0.1.6):
 
 - **Guide:** played the guide by clicking. The reveal showed 11, 13 and 9 wrinkled kernels (33 of 144, 22.92%), "It was hiding!", and the Teosinte draft card. Requests 1 and 3 were completed by donating.
 - **Skip path:** starter packets, planting, Water all, Next morning, Harvest all ready.
@@ -44,6 +50,18 @@ What the 22 end-to-end browser checks did through the real interface:
 - **Updates:** an update waited for the player, installed only after "Update now", and progress saved first.
 - **New in v0.1.1:** one-tap corn self-pollination, the Help page, shelf sorting and the next-step card. A monkey test made 400 random clicks across every screen and dialog of a restored mid-game save: no page errors, and the final state was fully valid. Text contrast met WCAG AA on every screen in both light and dark themes.
 - **New in v0.1.2:** stepped through the welcome conversation line by line (both speakers, portraits shown) and replayed it from the Library. Scenes appear in order during the guide, the skip path, donations and Squash surprise.
+- **First cross (learning-loop pass):** at desktop size and at 390×844 with touch emulation, played the guide with predictions. Checked:
+  - the parents are named;
+  - the prediction is offered and compared;
+  - the first-cross and second-generation explanations;
+  - the conversations in order (guide wrap-up, then the Teosinte card);
+  - the Next experiment card;
+  - a later self-pollination through the panel;
+  - no horizontal scrolling.
+- **New in v0.1.6:**
+  - **Later corn harvests:** from a restored save with several ripe corn ears, Harvest all ready listed each ear's new seeds with what's known about them. It gave one "Next idea" for the whole reveal, with no doubled punctuation and no repeated lines.
+  - **Phone tab bar:** at 390×844 with touch emulation, the section bar is fixed to the bottom edge with six buttons, each at least 44px tall, and the Requests button's name includes the open-request count. At 200% text it goes back to wrapped buttons with no horizontal scrolling.
+  - **Tab bar contrast:** the tab labels and count badge meet WCAG AA in light and dark themes. This check failed (3.48:1 in dark mode) before the selected-tab color was fixed.
 
 ## 2. Emulation only (executed, but not a real-device result)
 
@@ -67,3 +85,31 @@ Earlier, a separate script recomputed the SKv40 reference values (RNG outputs, t
 - Story cards are marked "Draft story card: review required".
 - Ellie's scenes need informed Diné review before public release.
 - Nothing has been published, and no external service is used.
+
+## 6. Learning-loop pass: the first cross (from `feature/first-cross-clarity`, 2026-11-05)
+
+Interface text and views only. That branch's own report, in summary:
+
+**What was unclear before:**
+- The guide never said which plant was the mother or father.
+- The prediction was easy to miss.
+- The first harvest showed counts with no explanation.
+- Nothing pointed to a second experiment.
+
+**What changed:**
+- The guide names both parents and offers a prediction, which is never required.
+- Each guided reveal explains what was inherited and why.
+- Later corn harvests add "What this shows", built only from what the player knows.
+- A Next experiment card walks through Ellie's bet.
+- Smaller clarity fixes cover bagging, mother and father, the 1-in-2,000 rule, and the trait explanations on the Seeds page.
+
+**Tests:** `tests/learning-loop.test.js` (11 tests). It also pins the save field dictionary's digest and round-trips guide predictions through a Save Code.
+
+## 7. v0.1.6 interface polish (2026-11-06)
+
+- **Later corn harvests:** each ear lists its new seed lots with what's known about them, and one "Next idea" follows for the whole reveal. The text reads only each lot's look and its own knowledge; the hidden-truth swap test covers it. Adapted from `claude/seedkeepers-corn-next-step` (ea43a8a).
+- **Phone tab bar:** at 640px wide or less, with text below 150%, the sections become a bottom tab bar with icons and short labels, clear of the iPhone home indicator. Larger text keeps the wrapped buttons.
+- **Garden order:** the plots and plot panel now come before the long Next experiment card, so on a phone the garden is on the first screen. Tapping a plot scrolls the panel's top into view, clear of the tab bar. The top card no longer repeats request 2's full text while the Next experiment card shows it.
+- **Reveal wording:** event lines are shown once each, and a line already said in the reveal isn't repeated. "Two dominant copies?." lost its extra period.
+- **Merge fixes:** two browser checks needed updating once the branches were combined: the welcome and wrap-up conversations, and the plot label's new bagging hint. They were test interactions, not game faults.
+- **Screenshots reviewed by eye** at 390×844 and 1280×900, in light and dark themes (not committed).

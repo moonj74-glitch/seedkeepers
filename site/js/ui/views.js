@@ -68,7 +68,14 @@ function nextStepCard(ctx) {
   return h('section', { class: 'card guide next-step', 'aria-label': 'Next step' },
     h('div', { class: 'who', svg: portrait(speaker, PORTRAIT_LABEL[speaker], hint ? hint.mood : 'smile') }),
     h('div', {}, hint ? h('p', { class: 'hint' }, h('strong', {}, `${NAMES[hint.who]}: `), hint.text) : null,
-      h('p', { class: hint ? 'small muted' : '' }, goalText(s)), h('div', { class: 'row' }, buttons)));
+      h('p', { class: hint ? 'small muted' : '' }, goalSummary(s)), h('div', { class: 'row' }, buttons)));
+}
+
+// While the Next experiment card is showing Ellie's bet step by step, the top card points to it instead of
+// repeating the same paragraph. "What was I doing?" still gives the full goal.
+function goalSummary(s) {
+  if (s.goal === 'request2' && nextExperiment(s)) return `You're working on request 2, "${REQUESTS[1].title}". The steps are in the Next experiment card, below the garden.`;
+  return goalText(s);
 }
 
 function worldStrip(ctx) {
@@ -108,15 +115,16 @@ export function gardenView(ctx) {
     makeButton(ctx, `Harvest all ready${ripeCount ? ` (${ripeCount})` : ''}`, () => ctx.harvestAll(), { key: 'harvest-all', disabled: !ripeCount, cls: step && step.target === 'harvestAll' ? 'guide-target' : '' }),
     h('span', { class: 'water', 'aria-live': 'off' }, tut ? 'The guide gives full water.' : `Water: ${6 - s.waterUsed} of 6 left`),
     makeButton(ctx, s.profile.settings.gardenView === 'list' ? 'Picture view' : 'List view', () => ctx.setSetting('gardenView', s.profile.settings.gardenView === 'grid' ? 'list' : 'grid'), { key: 'view-toggle', always: true })));
+  // The plots come first, so on a phone the garden is on the first screen; longer guidance follows.
+  const layout = h('div', { class: 'garden-layout' });
+  layout.append(s.profile.settings.gardenView === 'list' ? gardenList(ctx) : gardenGrid(ctx, step));
+  layout.append(plotPanel(ctx));
+  wrap.append(layout);
   if (!tut) {
     const next = nextExperiment(s);
     if (next) wrap.append(nextCard(ctx, next));
     wrap.append(worldStrip(ctx));
   }
-  const layout = h('div', { class: 'garden-layout' });
-  layout.append(s.profile.settings.gardenView === 'list' ? gardenList(ctx) : gardenGrid(ctx, step));
-  layout.append(plotPanel(ctx));
-  wrap.append(layout);
   return wrap;
 }
 

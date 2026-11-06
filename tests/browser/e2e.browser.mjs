@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { startServer } from './server.mjs';
 import { playFullGame } from '../bot.js';
 import { encodeSave } from '../../site/js/save/savecode.js';
-import { isRipe } from '../../site/js/core/engine.js';
+import { isRipe, getPlant } from '../../site/js/core/engine.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const SITE = join(import.meta.dirname, '..', '..', 'site');
@@ -18,8 +18,13 @@ const tmp = await mkdtemp(join(tmpdir(), 'sk-e2e-'));
 // ---------------------------------------------------------------- fixtures from real engine play
 const fixtures = {};
 {
-  let r4 = null, r5 = null, end = null;
+  let r4 = null, r5 = null, end = null, ripe = null;
   playFullGame(20261025, s => {
+    if (!ripe && (s.tutorial === 'complete' || s.tutorial === 'skipped') && s.plots.filter(pl => {
+      if (!pl || !pl.pollination || pl.pollination.tutorial) return false;
+      const p = getPlant(s, pl.plantId);
+      return p.crop === 1 && isRipe(pl, p);
+    }).length >= 2) ripe = structuredClone(s);
     if (!r4 && s.requests[3].status === 'available' && s.requests[3].attempt && s.requests[3].attempt.eligible && s.requests[3].attempt.observed > 0) r4 = structuredClone(s);
     if (!r5 && s.requests[4].status === 'available' && s.waterUsed === 0) {
       const k = s.plots.findIndex(pl => {
@@ -35,6 +40,7 @@ const fixtures = {};
   fixtures.r4 = join(tmp, 'r4.txt'); await writeFile(fixtures.r4, encodeSave(r4));
   fixtures.r5 = join(tmp, 'r5.txt'); await writeFile(fixtures.r5, encodeSave(r5));
   fixtures.end = join(tmp, 'end.txt'); await writeFile(fixtures.end, encodeSave(end));
+  fixtures.ripe = join(tmp, 'ripe.txt'); await writeFile(fixtures.ripe, encodeSave(ripe));
   fixtures.garbage = join(tmp, 'garbage.txt'); await writeFile(fixtures.garbage, 'hello, this is not a save');
   const code = encodeSave(r4);
   const k = 40;
@@ -649,6 +655,76 @@ await check('new features: one-tap corn self-pollination, Help page, shelf sorti
   await page.getByRole('link', { name: 'Words that help' }).click();
   await noErrors(ctx);
   await ctx.close();
+});
+
+await check('later corn harvests list the new seeds, give one next idea, and repeat no lines', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await restoreFile(page, fixtures.ripe);
+  await btn(page, 'Restore as a new profile').click();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  await closeDialogs(page);
+  await btn(page, /^Harvest all ready/).first().click();
+  const dlg = page.getByRole('dialog', { name: 'Harvest reveal' });
+  await dlg.waitFor();
+  const text = await dlg.textContent();
+  assert.ok((text.match(/Your new seeds/g) || []).length >= 2, 'each corn ear lists its new seeds');
+  assert.match(text, /kernels · batch \d+ \(\d+\): (Known|Odds|Could be)/);
+  assert.equal((text.match(/Next idea: /g) || []).length, 1, 'one next idea for the whole reveal');
+  assert.doesNotMatch(text, /\?\./, 'no doubled punctuation');
+  const last = await dlg.locator('.stack > p').last().textContent();
+  const parts = last.split(/(?<=[.?!]) /);
+  assert.equal(parts.length, new Set(parts).size, 'no repeated event lines');
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('phone tab bar: fixed at the bottom, six labelled sections, wrapped buttons again at 200% text', async () => {
+  const ctx = await context({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  const nav = page.getByRole('navigation', { name: 'Sections' });
+  assert.equal(await nav.evaluate(n => getComputedStyle(n).position), 'fixed');
+  const box = await nav.boundingBox();
+  assert.ok(Math.abs(box.y + box.height - 844) <= 1, 'sits on the bottom edge');
+  const buttons = nav.getByRole('button');
+  assert.equal(await buttons.count(), 6);
+  for (const b of await buttons.all()) assert.ok((await b.boundingBox()).height >= 44, 'at least 44px tall');
+  assert.equal(await nav.getByRole('button', { name: /^Requests \(\d+\)$/ }).count(), 1, 'the open-request count is in the name');
+  await nav.getByRole('button', { name: 'Seeds' }).tap();
+  assert.equal(await nav.getByRole('button', { name: 'Seeds' }).getAttribute('aria-current'), 'page');
+  await page.evaluate(() => { const s = globalThis.__seedkeepers.session.state; s.profile.settings.text = 200; });
+  await nav.getByRole('button', { name: 'Settings' }).tap();
+  assert.equal(await page.getByRole('navigation', { name: 'Sections' }).evaluate(n => getComputedStyle(n).position), 'static');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 1, 'no horizontal scroll');
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('phone tab bar text meets WCAG AA in light and dark themes', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const ctx = await context({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme });
+    const page = await openPage(ctx, srv.url);
+    await newProfile(page);
+    for (const tab of ['Garden', 'Seeds']) {
+      await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: tab }).tap();
+      const worst = await page.locator('nav.tabs').evaluate(n => {
+        const rgb = c => c.match(/[\d.]+/g).slice(0, 3).map(Number);
+        const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+        const bgOf = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/^rgba\(.*,\s*0\)$|transparent/.test(c)) return c; } return 'rgb(255, 255, 255)'; };
+        let min = 99, at = '';
+        for (const el of n.querySelectorAll('.tab-label, .tab-count')) {
+          const a = lum(rgb(getComputedStyle(el).color)), b = lum(rgb(bgOf(el)));
+          const r = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          if (r < min) { min = r; at = el.textContent; }
+        }
+        return [min, at];
+      });
+      assert.ok(worst[0] >= 4.5, `${colorScheme} ${tab}: "${worst[1]}" contrast ${worst[0].toFixed(2)}`);
+    }
+    await noErrors(ctx);
+    await ctx.close();
+  }
 });
 
 await check('monkey test: 400 random clicks across every screen cause no page errors', async () => {
