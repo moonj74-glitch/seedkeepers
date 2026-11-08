@@ -288,3 +288,17 @@ progress { display: block; width: min(12em, 100%); height: .9em; margin-top: 4px
 @keyframes drift { from { transform: translateX(-14px); } to { transform: translateX(22px); } }
 .bunting { transform-box: view-box; transform-origin: 280px 78px; animation: flutter 5s ease-in-out infinite; }
 @keyframes flutter { 0%, 100% { transform: none; } 50% { transform: skewX(-1.5deg) translateY(.6px); } }
+/* v0.1.7: Punnett boxes show the look as well as the genotype */
+.punnett td { min-width: 5.5em; border-radius: 0; }
+.punnett td .geno { display: block; font-weight: 700; }
+.punnett td .look { display: block; font-size: .85rem; }
+.punnett td.dom { background: #eef6e2; }
+.punnett td.rec { background: #fbefd6; }
+.punnett th { background: #f4eedf; font-size: .85rem; }
+@media (prefers-color-scheme: dark) {
+  .punnett td.dom { background: #263322; }
+  .punnett td.rec { background: #3a3020; }
+  .punnett th { background: #2a3125; }
+}
+.toast { transition: opacity .4s; cursor: pointer; }
+.toast.leaving { opacity: .55; }

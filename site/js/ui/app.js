@@ -42,10 +42,13 @@ globalThis.__seedkeepers = { session, version: VERSION }; // for automated tests
 function toast(text, kind = '') {
   if (!text) return;
   const box = document.getElementById('toasts');
-  const t = h('div', { class: `toast ${kind}` }, text);
+  // Older plain notices step aside quickly so a run of mornings doesn't stack up over the garden on a phone.
+  // Error notices keep their full time. Tapping a notice dismisses it (the live region already announced it).
+  for (const old of box.children) if (!old.classList.contains('error') && !old.dataset.leaving) { old.dataset.leaving = '1'; old.classList.add('leaving'); setTimeout(() => old.remove(), 1500); }
+  const t = h('div', { class: `toast ${kind}`, onclick: () => t.remove() }, text);
   box.append(t);
   setTimeout(() => t.remove(), 6000);
-  while (box.children.length > 3) box.firstChild.remove();
+  while (box.children.length > 2) box.firstChild.remove();
   announce(text);
   reader.say(text);
 }
@@ -702,6 +705,8 @@ function render() {
   session.refreshSecurity({ notify: false });
   const app = document.getElementById('app');
   const focusKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
+  // A control used inside the plot panel often disappears after it acts (e.g. "Plant one here").
+  const fromPanel = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#plot-panel'));
   clear(app);
   applySettings();
   if (!session.state) app.append(profilesScreen());
@@ -723,6 +728,7 @@ function render() {
     const el = app.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);
     if (el && !el.disabled) el.focus({ preventScroll: true });
     else if (focusKey.startsWith('guide-') && !dialogOpen()) document.getElementById('guide')?.focus({ preventScroll: true }); // the next guide step
+    else if (fromPanel && !dialogOpen()) document.getElementById('plot-panel')?.focus({ preventScroll: true }); // stay in the panel, not lost to the page
   }
 }
 ctx.render = render;

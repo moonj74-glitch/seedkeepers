@@ -755,6 +755,55 @@ await check('living art: plants sway and characters blink and breathe; all of it
   await ctx2.close();
 });
 
+await check('keyboard: after planting from the plot panel, focus stays in the panel', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  await skipGuide(page);
+  await btn(page, 'Seeds', true).click();
+  await btn(page, /Field starter packet/).click();
+  await btn(page, 'Garden', true).click();
+  await page.locator('[data-key="plot-6"]').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#plot-panel [data-key^="plant-6-"]').first().focus();
+  await page.keyboard.press('Enter');
+  assert.ok((await state(page)).plots[6], 'planted');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'plot-panel');
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('Punnett boxes show each look; a run of mornings leaves at most two notices', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  await skipGuide(page);
+  await btn(page, 'Seeds', true).click();
+  await btn(page, /Sweet starter packet/).click();
+  await btn(page, /Field starter packet/).click();
+  await btn(page, 'Garden', true).click();
+  for (const [plot, look] of [[0, 'wrinkled'], [1, 'smooth']]) {
+    await page.locator(`[data-key="plot-${plot}"]`).click();
+    await page.locator(`[data-key^="plant-${plot}-"][data-key$="-${look}"]`).first().click();
+  }
+  for (let d = 0; d < 3; d++) {
+    if (d === 2) { await page.locator('[data-key="plot-0"]').click(); await btn(page, 'Bag the ear', true).click(); }
+    await btn(page, 'Water all').click();
+    await btn(page, 'Next morning', true).first().click();
+    await closeDialogs(page);
+  }
+  assert.ok(await page.locator('#toasts .toast').count() <= 2, 'at most two notices at once');
+  await page.locator('#toasts .toast').last().click();
+  await page.locator('[data-key="plot-1"]').click();
+  await btn(page, 'Collect pollen', true).click();
+  await page.locator('[data-key="plot-0"]').click();
+  const table = page.getByRole('table', { name: 'Punnett square' });
+  assert.deepEqual(await table.locator('td').allInnerTexts(), Array(4).fill('Su/su\n● smooth'));
+  assert.match(await table.locator('xpath=..').innerText(), /Every offspring will be Su\/su: smooth kernel\./);
+  await noErrors(ctx);
+  await ctx.close();
+});
+
 await check('monkey test: 400 random clicks across every screen cause no page errors', async () => {
   const ctx = await context();
   const page = await openPage(ctx, srv.url);

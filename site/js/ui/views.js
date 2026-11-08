@@ -1,7 +1,7 @@
 // Main game views. Each returns a DOM node built from current session state.
 import { h } from './dom.js';
 import { getPlant, isRipe, needsWater, tutorialActive, previewCross, plotOfPlant, lotSize } from '../core/engine.js';
-import { CROP_NAME, STARTER_LINES, bitPair, genotypeLabel, CROPS, sortPair } from '../core/model.js';
+import { CROP_NAME, STARTER_LINES, bitPair, genotypeLabel, CROPS, sortPair, lookOfPair, isRecessiveLook } from '../core/model.js';
 import {
   plotStatus, plantName, plantOrigin, knowledgeText, LOOK_TEXT, predictionChoices, evidenceText,
   REQUESTS, attemptText, ellieResponse, lupeLabelText, LIBRARY, LIBRARY_HINTS, STORIES, STORY_STATUS,
@@ -189,7 +189,12 @@ function punnett(crop, motherBit, fatherBit) {
   const al = a => names[a - 1];
   return h('table', { class: 'punnett', 'aria-label': 'Punnett square' },
     h('tr', {}, h('th', { scope: 'col' }, ''), f.map(a => h('th', { scope: 'col' }, `${al(a)} (father)`))),
-    m.map(x => h('tr', {}, h('th', { scope: 'row' }, `${al(x)} (mother)`), f.map(y => h('td', {}, genotypeLabel(crop, sortPair(x, y), true))))));
+    // Each box shows the genotype and the look it gives (symbol and word, never color alone).
+    m.map(x => h('tr', {}, h('th', { scope: 'row' }, `${al(x)} (mother)`), f.map(y => {
+      const pair = sortPair(x, y), look = lookOfPair(crop, pair);
+      return h('td', { class: isRecessiveLook(look) ? 'rec' : 'dom' }, h('span', { class: 'geno' }, genotypeLabel(crop, pair, true)),
+        h('span', { class: 'look' }, `${LOOK_TEXT[look].symbol} ${LOOK_TEXT[look].label}`));
+    }))));
 }
 
 function previewNode(s, mother, donorId) {
@@ -198,7 +203,7 @@ function previewNode(s, mother, donorId) {
   if (pv.exact) {
     const donor = getPlant(s, donorId);
     const single = pv.odds.filter((n, k) => k < 3 && n).length === 1;
-    const expect = single ? `Every offspring will be ${knowledgeText(mother.crop, { possibilities: pv.possibilities, odds: null }).replace('Known: ', '').replace(' (carrier)', '')}.`
+    const expect = single ? `Every offspring will be ${knowledgeText(mother.crop, { possibilities: pv.possibilities, odds: null }).replace('Known: ', '').replace(' (carrier)', '')}: ${LOOK_TEXT[lookOfPair(mother.crop, bitPair(pv.possibilities))].long}.`
       : `Expected offspring: ${knowledgeText(mother.crop, { possibilities: pv.possibilities, odds: pv.odds }).replace('Odds: ', '')}.`;
     return h('div', {}, punnett(mother.crop, mother.possibilities, donor.possibilities), h('p', { class: 'small' }, expect));
   }
