@@ -804,6 +804,28 @@ await check('Punnett boxes show each look; a run of mornings leaves at most two 
   await ctx.close();
 });
 
+await check('finished-request conversations celebrate with confetti, hidden under reduced motion', async () => {
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    const ctx = await context({ reducedMotion });
+    const page = await openPage(ctx, srv.url);
+    await restoreFile(page, fixtures.end);
+    await btn(page, 'Restore as a new profile').click();
+    await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+    await closeDialogs(page);
+    await btn(page, 'Library', true).click();
+    await btn(page, 'Cornmeal for the food bank').click();
+    const banner = page.locator('dialog[open] .scene-banner');
+    await banner.waitFor();
+    assert.equal(await banner.locator('g.confetti').count(), 1);
+    assert.equal(await banner.locator('g.confetti').isVisible(), reducedMotion === 'no-preference');
+    await dialogClose(page);
+    await btn(page, 'Welcome to the seed library garden').click();
+    assert.equal(await page.locator('dialog[open] g.confetti').count(), 0, 'ordinary conversations have none');
+    await noErrors(ctx);
+    await ctx.close();
+  }
+});
+
 await check('monkey test: 400 random clicks across every screen cause no page errors', async () => {
   const ctx = await context();
   const page = await openPage(ctx, srv.url);

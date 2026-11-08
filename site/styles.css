@@ -302,3 +302,13 @@ progress { display: block; width: min(12em, 100%); height: .9em; margin-top: 4px
 }
 .toast { transition: opacity .4s; cursor: pointer; }
 .toast.leaving { opacity: .55; }
+/* v0.1.7: press feedback for touch and mouse (transform only; off under reduced motion) */
+button, .plot { -webkit-tap-highlight-color: rgba(45, 107, 42, .14); }
+button:active:not([disabled]) { transform: translateY(1px) scale(.985); }
+.plot:active { transform: scale(.985); }
+button { transition: background-color .15s, box-shadow .15s, transform .08s; }
+/* v0.1.7: confetti when a request is finished (plays once; hidden under reduced motion) */
+.confetti .cf { transform-box: fill-box; animation: confetti-fall 2.2s ease-in forwards; opacity: 0; }
+@keyframes confetti-fall { 0% { opacity: 1; transform: translateY(0) rotate(0); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(165px) rotate(320deg); } }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
+.reduced-motion .confetti { display: none; }

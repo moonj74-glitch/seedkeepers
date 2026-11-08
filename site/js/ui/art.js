@@ -439,3 +439,16 @@ export function storyArt(k) {
     <g transform="translate(18 50)"><path d="M0 16 q4 -14 10 -16 q4 10 -2 16z" fill="#5aa14f"/><path d="M8 16 q6 -12 12 -12 q0 10 -6 12z" fill="#7cc25e"/></g>
     <text x="100" y="85" font-size="7" text-anchor="middle" fill="#3a2f1f" font-family="sans-serif">wagon classroom: peanuts, cowpeas, soil</text>`, 'A horse-drawn style wagon classroom carrying soil samples and peanuts', '0 0 200 90');
 }
+
+// A one-time burst of confetti inside a scene banner when a request is finished (decorative; hidden under reduced motion).
+// Returns a group to place inside the 400 x 150 scene drawing.
+export function confettiArt() {
+  const colors = ['#d9534f', '#f0ad4e', '#5cb85c', '#5bc0de', '#9b59b6', '#f2cf5b'];
+  let g = '';
+  for (let k = 0; k < 34; k++) {
+    const x = (k * 53 + 17) % 396 + 2, d = ((k * 37) % 9) / 10, c = colors[k % colors.length], r = (k * 47) % 180;
+    g += k % 3 ? `<rect class="cf" x="${x}" y="-8" width="5" height="3" rx="1" fill="${c}" transform="rotate(${r} ${x + 2.5} -6.5)" style="animation-delay:${d}s"/>`
+      : `<circle class="cf" cx="${x}" cy="-6" r="2.2" fill="${c}" style="animation-delay:${d}s"/>`;
+  }
+  return `<g class="confetti">${g}</g>`;
+}

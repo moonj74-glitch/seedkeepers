@@ -6,7 +6,7 @@ import { CROP_NAME } from '../core/model.js';
 import { MAX_RAW_CODE_CHARS } from '../save/savecode.js';
 import { h, clear, announce, openDialog, dialogOpen } from './dom.js';
 import { Sound, Reader } from './audio.js';
-import { kernelGrid, portrait, profileIcon, DEFS, plotArt, sceneArt, harvestArt, storyArt } from './art.js';
+import { kernelGrid, portrait, profileIcon, DEFS, plotArt, sceneArt, harvestArt, storyArt, confettiArt } from './art.js';
 import { scenesFor, SCENES, NAMES, SCENE_STATUS, predictionLine } from './story.js';
 import {
   PROFILE_NAMES, plantName, plantOrigin, knowledgeText, LOOK_TEXT, harvestSummary, eventText, goalText,
@@ -130,7 +130,7 @@ function showScene(scene) {
   };
   const d = openDialog({
     title: scene.title, wide: true, closeLabel: 'Skip',
-    body: h('div', { class: 'scene' }, h('div', { class: 'scene-banner', svg: sceneBanner() }),
+    body: h('div', { class: 'scene' }, h('div', { class: 'scene-banner' + (scene.celebrate ? ' celebrate' : ''), svg: scene.celebrate ? sceneBanner().replace(/<\/svg>$/, `${confettiArt()}</svg>`) : sceneBanner() }),
       h('div', { class: 'scene-line' }, pic, h('div', { class: 'bubble' }, name, text)), h('div', { class: 'row scene-foot' }, next, count),
       h('p', { class: 'small muted' }, SCENE_STATUS)),
   });

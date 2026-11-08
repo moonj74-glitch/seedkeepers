@@ -57,6 +57,7 @@ export const SCENES = {
     ],
   },
   req1: {
+    celebrate: true,
     title: 'Request finished: Cornmeal for the food bank',
     lines: [
       L('smile', 'Twelve smooth kernels for the food-bank shelf. Small, and it adds up. Thank you.'),
@@ -64,6 +65,7 @@ export const SCENES = {
     ],
   },
   req3: {
+    celebrate: true,
     title: 'Request finished: Harvest festival',
     lines: [
       L('smile', 'Wrinkled kernels are the sweet ones. The festival table will be glad of them.'),
@@ -71,6 +73,7 @@ export const SCENES = {
     ],
   },
   req5: {
+    celebrate: true,
     title: 'Request finished: Squash surprise',
     lines: [
       E('excited', 'Different from its mother! That goes in the notebook, with a star.'),
@@ -78,6 +81,7 @@ export const SCENES = {
     ],
   },
   finale: {
+    celebrate: true,
     title: 'All five requests finished',
     lines: [
       L('smile', 'All five requests are finished. The shelf is full, the banner is up, and my jar has a label again.'),
@@ -154,7 +158,7 @@ export function scenesFor(events, state) {
       if (n === 5) out.push(SCENES.req5);
       if ((n === 2 || n === 4) && state) {
         const a = state.requests[n - 1].attempt;
-        if (a && a.answer) out.push({ title: n === 2 ? "Request finished: Ellie's new bet" : "Request finished: Lupe's lost label", lines: (n === 2 ? BET : LABEL)[a.answer] });
+        if (a && a.answer) out.push({ title: n === 2 ? "Request finished: Ellie's new bet" : "Request finished: Lupe's lost label", lines: (n === 2 ? BET : LABEL)[a.answer], celebrate: true });
       }
     }
     // the guide's own scene already covers its first wrinkled kernels
