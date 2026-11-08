@@ -727,6 +727,34 @@ await check('phone tab bar text meets WCAG AA in light and dark themes', async (
   }
 });
 
+await check('living art: plants sway and characters blink and breathe; all of it stops under reduced motion', async () => {
+  const running = page => page.evaluate(() => [...new Set(document.getAnimations().map(a => a.animationName))].sort());
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await restoreFile(page, fixtures.r4);
+  await btn(page, 'Restore as a new profile').click();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  await closeDialogs(page);
+  assert.ok((await running(page)).includes('sway'), 'plants sway in the garden');
+  await btn(page, 'Library', true).click();
+  await btn(page, 'Welcome to the seed library garden').click();
+  await page.getByRole('dialog', { name: 'Welcome to the seed library garden' }).waitFor();
+  const names = await running(page);
+  for (const want of ['blink', 'breathe', 'drift']) assert.ok(names.includes(want), `${want} runs in a conversation (${names})`);
+  await dialogClose(page);
+  await btn(page, 'Settings', true).click();
+  await btn(page, /Reduced motion: off/).click();
+  await btn(page, 'Garden', true).click();
+  assert.deepEqual(await running(page), [], 'the in-game setting stops every animation');
+  await noErrors(ctx);
+  await ctx.close();
+  const ctx2 = await context({ reducedMotion: 'reduce' });
+  const page2 = await openPage(ctx2, srv.url);
+  await newProfile(page2);
+  assert.deepEqual(await running(page2), [], 'the device setting stops every animation');
+  await ctx2.close();
+});
+
 await check('monkey test: 400 random clicks across every screen cause no page errors', async () => {
   const ctx = await context();
   const page = await openPage(ctx, srv.url);

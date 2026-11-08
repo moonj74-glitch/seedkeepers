@@ -19,6 +19,16 @@ export const DEFS = `<svg width="0" height="0" style="position:absolute" aria-hi
 <radialGradient id="sk-flower" cx=".5" cy=".5" r=".6"><stop offset="0" stop-color="#e07b16"/><stop offset=".35" stop-color="#f6b928"/><stop offset="1" stop-color="#ffd85a"/></radialGradient>
 <radialGradient id="sk-kernel" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff2b0"/><stop offset=".5" stop-color="#f2cf5b"/><stop offset="1" stop-color="#c99a2a"/></radialGradient>
 <radialGradient id="sk-wrinkled" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#f5dfa0"/><stop offset="1" stop-color="#c49a4c"/></radialGradient>
+<radialGradient id="sk-sunglow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6c8" stop-opacity=".95"/><stop offset=".45" stop-color="#ffe9a0" stop-opacity=".45"/><stop offset="1" stop-color="#ffe9a0" stop-opacity="0"/></radialGradient>
+<radialGradient id="sk-sun" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#fff7cf"/><stop offset=".6" stop-color="#ffe08a"/><stop offset="1" stop-color="#f7c65a"/></radialGradient>
+<linearGradient id="sc-hill-back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe09c"/><stop offset="1" stop-color="#97c57a"/></linearGradient>
+<linearGradient id="sc-hill-front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a3d27e"/><stop offset="1" stop-color="#78ad5c"/></linearGradient>
+<linearGradient id="sc-wall" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d9a26b"/><stop offset=".7" stop-color="#c98f5a"/><stop offset="1" stop-color="#b47b49"/></linearGradient>
+<linearGradient id="sc-roof" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a5604a"/><stop offset="1" stop-color="#7d4535"/></linearGradient>
+<radialGradient id="pt-lupe-bg" cx=".5" cy=".38" r=".62"><stop offset="0" stop-color="#fff4df"/><stop offset="1" stop-color="#efd9b6"/></radialGradient>
+<radialGradient id="pt-ellie-bg" cx=".5" cy=".38" r=".62"><stop offset="0" stop-color="#eef8fb"/><stop offset="1" stop-color="#c7e3ec"/></radialGradient>
+<radialGradient id="pt-lupe-skin" cx=".42" cy=".36" r=".7"><stop offset="0" stop-color="#c8936c"/><stop offset="1" stop-color="#a26e4b"/></radialGradient>
+<radialGradient id="pt-ellie-skin" cx=".42" cy=".36" r=".7"><stop offset="0" stop-color="#b58260"/><stop offset="1" stop-color="#8e5f40"/></radialGradient>
 <pattern id="sk-stripes" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(90)"><rect width="4" height="4" fill="none"/><rect width="1.4" height="4" fill="#9fd39f" opacity=".75"/></pattern>
 </defs></svg>`;
 
@@ -30,10 +40,11 @@ const C = {
 
 function backdrop(plot) {
   const wet = plot && plot.watered;
-  let g = `<rect width="100" height="100" fill="url(#sk-sky)"/>`;
-  g += `<path d="M0 78 Q25 74 50 77 T100 76 V100 H0z" fill="url(#${wet ? 'sk-soil-wet' : 'sk-soil'})"/>`;
-  g += `<g fill="#000" opacity=".12">${[[8, 86], [20, 92], [33, 84], [46, 95], [61, 88], [74, 93], [88, 85], [94, 96], [14, 97], [53, 82]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1"/>`).join('')}</g>`;
-  g += `<path d="M6 89 Q50 85 94 89" stroke="#000" stroke-opacity=".12" fill="none"/>`;
+  // Sky and soil run past the square on both sides, so a wide plot card shows more garden instead of empty bands.
+  let g = `<rect x="-60" width="220" height="100" fill="url(#sk-sky)"/><circle cx="104" cy="4" r="30" fill="url(#sk-sunglow)"/>`;
+  g += `<path d="M-60 77 Q-30 74 0 78 Q25 74 50 77 T100 76 Q130 73 160 77 V100 H-60z" fill="url(#${wet ? 'sk-soil-wet' : 'sk-soil'})"/><path d="M-60 77.6 Q-30 74.6 0 78.6 Q25 74.6 50 77.6 T100 76.6 Q130 73.6 160 77.6" stroke="#fff" stroke-opacity=".18" stroke-width="1.2" fill="none"/>`;
+  g += `<g fill="#000" opacity=".12">${[[-34, 90], [-18, 85], [-6, 94], [8, 86], [20, 92], [33, 84], [46, 95], [61, 88], [74, 93], [88, 85], [94, 96], [14, 97], [53, 82], [108, 90], [121, 84], [134, 95]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1"/>`).join('')}</g>`;
+  g += `<path d="M-40 90 Q50 84 140 90" stroke="#000" stroke-opacity=".12" fill="none"/>`;
   if (plot && plot.mulched) {
     g += `<g stroke-linecap="round" stroke-width="1.6">${[[6, 80, 14, 78], [12, 83, 22, 82], [24, 79, 31, 81], [64, 80, 73, 78], [70, 83, 80, 82], [82, 79, 92, 80], [36, 82, 42, 80], [57, 82, 63, 83]]
       .map(([a, b, c, d], i) => `<path d="M${a} ${b} L${c} ${d}" stroke="${i % 2 ? C.mulch : C.mulchDark}"/>`).join('')}</g>`;
@@ -178,7 +189,7 @@ export function plotArt(plot, plant, s, opts = {}) {
   const stage = stageOf(plot, plant);
   const view = { ...plot, watered: plot.wateredAt === s.morning };
   const body = plant.crop === 1 ? cornArt(plot, stage) : plant.crop === 2 ? beanArt(plot, plant, stage) : squashArt(plot, plant, stage, opts);
-  return svg(backdrop(view) + body);
+  return svg(`${backdrop(view)}<ellipse cx="50" cy="79" rx="20" ry="2.6" fill="#2a1a0e" opacity=".18"/><g class="plant">${body}</g>`);
 }
 
 export function kernelGrid(groups, total) {
@@ -208,6 +219,7 @@ function face(who, mood) {
   const y = f.mouthY;
   let eyes, brows, mouth;
   const dot = (x, yy) => `<ellipse cx="${x}" cy="${yy}" rx="1.9" ry="2.2" fill="${f.ink}"/><circle cx="${x + 0.6}" cy="${yy - 0.7}" r=".55" fill="#fff"/>`;
+  const wrap = e => `<g class="eyes">${e}</g>`;
   const browPair = (dl, dr, tl = 0, tr = 0) => `<path d="M${lx - 4} ${f.brow + dl + tl} Q${lx} ${f.brow + dl - 2} ${lx + 4} ${f.brow + dl}" stroke="${f.ink}" stroke-width="1.3" fill="none" stroke-linecap="round"/><path d="M${rx - 4} ${f.brow + dr} Q${rx} ${f.brow + dr - 2} ${rx + 4} ${f.brow + dr + tr}" stroke="${f.ink}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`;
   switch (mood) {
     case 'laugh':
@@ -240,44 +252,49 @@ function face(who, mood) {
       brows = browPair(0, 0);
       mouth = `<path d="M${50 - 6} ${y} q6 5 12 0" stroke="${f.lip}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
   }
-  return brows + eyes + mouth;
+  return brows + wrap(eyes) + mouth;
 }
 
 export const MOODS = ['smile', 'laugh', 'excited', 'thinking', 'surprised', 'skeptical'];
 
 export function portrait(who, label, mood = 'smile') {
   if (who === 'lupe') {
-    return svg(`<circle cx="50" cy="50" r="48" fill="#f3e2c7"/><circle cx="50" cy="50" r="48" fill="none" stroke="#e2c99d" stroke-width="2"/>
-      <path d="M16 100 q34 -42 68 0z" fill="#7a5a8c"/><path d="M40 70 l10 12 l10 -12" fill="#f4ecdf"/><path d="M36 74 l14 26 M64 74 l-14 26" stroke="#5f456d" stroke-width="2"/>
-      <circle cx="50" cy="45" r="20" fill="#b07a55"/><ellipse cx="31" cy="47" rx="3" ry="4" fill="#a36f4c"/><ellipse cx="69" cy="47" rx="3" ry="4" fill="#a36f4c"/>
+    return svg(`<circle cx="50" cy="50" r="48" fill="url(#pt-lupe-bg)"/><circle cx="50" cy="50" r="48" fill="none" stroke="#e2c99d" stroke-width="2"/><g class="who-body">
+      <path d="M16 100 q34 -42 68 0z" fill="#7a5a8c"/><path d="M30 86 q20 -16 40 0" stroke="#9677a8" stroke-width="2" fill="none" opacity=".6"/><path d="M40 70 l10 12 l10 -12" fill="#f4ecdf"/><path d="M36 74 l14 26 M64 74 l-14 26" stroke="#5f456d" stroke-width="2"/>
+      <circle cx="50" cy="45" r="20" fill="url(#pt-lupe-skin)"/><ellipse cx="31" cy="47" rx="3" ry="4" fill="#a36f4c"/><ellipse cx="69" cy="47" rx="3" ry="4" fill="#a36f4c"/>
       <path d="M29 42 q0 -23 21 -23 q21 0 21 23 q-4 -13 -21 -13 q-17 0 -21 13z" fill="#dcd6cf"/><circle cx="50" cy="19" r="9" fill="#dcd6cf"/><path d="M44 18 q6 -4 12 0" stroke="#bdb4a9" fill="none"/>
       ${face('lupe', mood)}
       <g fill="none" stroke="#3b2a20" stroke-width="1.5"><circle cx="42.5" cy="46.5" r="5.4"/><circle cx="57.5" cy="46.5" r="5.4"/><path d="M47.9 46.5 h4.2 M37.1 45.5 l-5 -1 M62.9 45.5 l5 -1"/></g>
       <ellipse cx="37.5" cy="54" rx="3" ry="1.6" fill="#d98a7a" opacity=".45"/><ellipse cx="62.5" cy="54" rx="3" ry="1.6" fill="#d98a7a" opacity=".45"/>
-      <g transform="rotate(-8 70 84)"><rect x="61" y="72" width="17" height="21" rx="1.5" fill="#fbf3dc" stroke="#a08a5a"/><circle cx="69.5" cy="81" r="4" fill="#e8b64a"/><path d="M64 88 h11" stroke="#a08a5a"/></g>`, label);
+      <g transform="rotate(-8 70 84)"><rect x="61" y="72" width="17" height="21" rx="1.5" fill="#fbf3dc" stroke="#a08a5a"/><circle cx="69.5" cy="81" r="4" fill="#e8b64a"/><path d="M64 88 h11" stroke="#a08a5a"/></g></g>`, label);
   }
-  return svg(`<circle cx="50" cy="50" r="48" fill="#d6ecf2"/><circle cx="50" cy="50" r="48" fill="none" stroke="#b5d6e2" stroke-width="2"/>
-    <path d="M15 100 q35 -44 70 0z" fill="#c8553d"/><path d="M37 66 q13 10 26 0 v8 q-13 8 -26 0z" fill="#a8432f"/><path d="M44 72 v14 M56 72 v14" stroke="#f3d3c6" stroke-width="1.4"/>
-    <circle cx="50" cy="45" r="19" fill="#9c6b4a"/><ellipse cx="31.5" cy="47" rx="2.6" ry="3.6" fill="#8e5f40"/><ellipse cx="68.5" cy="47" rx="2.6" ry="3.6" fill="#8e5f40"/>
+  return svg(`<circle cx="50" cy="50" r="48" fill="url(#pt-ellie-bg)"/><circle cx="50" cy="50" r="48" fill="none" stroke="#b5d6e2" stroke-width="2"/><g class="who-body">
+    <path d="M15 100 q35 -44 70 0z" fill="#c8553d"/><path d="M29 86 q21 -16 42 0" stroke="#de7a63" stroke-width="2" fill="none" opacity=".6"/><path d="M37 66 q13 10 26 0 v8 q-13 8 -26 0z" fill="#a8432f"/><path d="M44 72 v14 M56 72 v14" stroke="#f3d3c6" stroke-width="1.4"/>
+    <circle cx="50" cy="45" r="19" fill="url(#pt-ellie-skin)"/><ellipse cx="31.5" cy="47" rx="2.6" ry="3.6" fill="#8e5f40"/><ellipse cx="68.5" cy="47" rx="2.6" ry="3.6" fill="#8e5f40"/>
     <path d="M30 45 q0 -25 20 -25 q20 0 20 25 q-3 -12 -11 -15 q-6 6 -18 6 q-8 1 -11 9z" fill="#22201f"/>
     <path d="M67 32 q15 7 10 33 q-5 -12 -10 -20z" fill="#22201f"/><rect x="66" y="31" width="5" height="3" rx="1.2" fill="#e8b64a"/>
     ${face('ellie', mood)}
-    <g transform="rotate(6 30 84)"><rect x="20" y="72" width="19" height="23" rx="1.5" fill="#fff" stroke="#6a8ca3"/><path d="M23 78 h13 M23 82 h13 M23 86 h9" stroke="#6a8ca3"/><circle cx="34" cy="89" r="2.4" fill="none" stroke="#c8553d"/></g>`, label);
+    <g transform="rotate(6 30 84)"><rect x="20" y="72" width="19" height="23" rx="1.5" fill="#fff" stroke="#6a8ca3"/><path d="M23 78 h13 M23 82 h13 M23 86 h9" stroke="#6a8ca3"/><circle cx="34" cy="89" r="2.4" fill="none" stroke="#c8553d"/></g></g>`, label);
 }
 
 // The seed library garden. Finished requests change the scene.
 export function sceneArt({ done = [false, false, false, false, false], jars = 0, label = '' } = {}) {
   const shelfJars = done[0] ? 6 : Math.min(6, jars);
+  const cloud = (x, y, k) => `<g class="cloud c${k}" opacity=".9"><ellipse cx="${x}" cy="${y}" rx="17" ry="6.5" fill="#fff"/><ellipse cx="${x - 8}" cy="${y - 3}" rx="9" ry="7" fill="#fff"/><ellipse cx="${x + 6}" cy="${y - 5}" rx="10" ry="8" fill="#fff"/><ellipse cx="${x}" cy="${y + 3}" rx="16" ry="2.4" fill="#d9e9f2" opacity=".7"/></g>`;
   let s = `<rect width="400" height="150" fill="url(#sc-sky)"/>
-  <circle cx="352" cy="30" r="15" fill="#ffe08a"/><circle cx="352" cy="30" r="22" fill="#ffe08a" opacity=".3"/>
-  <path d="M0 96 Q70 72 150 90 T300 86 T400 88 V150 H0z" fill="#a9cf8a"/><path d="M0 108 Q90 92 200 104 T400 100 V150 H0z" fill="#8fbf6e"/>`;
+  <circle cx="352" cy="30" r="44" fill="url(#sk-sunglow)"/><circle cx="352" cy="30" r="15" fill="url(#sk-sun)"/>
+  ${cloud(110, 22, 1)}${cloud(250, 34, 2)}
+  <path d="M0 96 Q70 72 150 90 T300 86 T400 88 V150 H0z" fill="url(#sc-hill-back)"/><path d="M0 96.8 Q70 72.8 150 90.8 T300 86.8 T400 88.8" stroke="#fff" stroke-opacity=".35" stroke-width="1.2" fill="none"/>
+  <path d="M0 108 Q90 92 200 104 T400 100 V150 H0z" fill="url(#sc-hill-front)"/>
+  <ellipse cx="76" cy="119" rx="62" ry="5" fill="#2f4a1f" opacity=".18"/><ellipse cx="152" cy="120" rx="26" ry="3" fill="#2f4a1f" opacity=".16"/>`;
   // shed
-  s += `<g><rect x="22" y="56" width="104" height="62" fill="#c98f5a" stroke="#7a5233" stroke-width="1.5"/>
+  s += `<g><rect x="22" y="56" width="104" height="62" rx="2" fill="url(#sc-wall)" stroke="#7a5233" stroke-width="1.5"/>
     ${[0, 1, 2, 3, 4, 5, 6].map(k => `<path d="M${22 + k * 15} 56 v62" stroke="#a87445" stroke-width=".8"/>`).join('')}
-    <path d="M14 58 L74 26 L134 58z" fill="#8a4e3a" stroke="#5e3324" stroke-width="1.5"/>
+    <path d="M22 59 h104 v5 h-104z" fill="#000" opacity=".1"/>
+    <path d="M14 58 L74 26 L134 58z" fill="url(#sc-roof)" stroke="#5e3324" stroke-width="1.5" stroke-linejoin="round"/><path d="M22 55 L74 29" stroke="#fff" stroke-opacity=".22" stroke-width="1.4"/>
     <rect x="39" y="38" width="70" height="13" rx="2" fill="#fbf3dc" stroke="#7a5233"/><text x="74" y="47.6" font-size="7.6" text-anchor="middle" fill="#5e3324" font-family="sans-serif" font-weight="700">SEED LIBRARY</text>
     <rect x="34" y="78" width="26" height="40" fill="#7a5233"/><circle cx="55" cy="99" r="1.6" fill="#e8c26a"/>
-    <rect x="84" y="70" width="30" height="22" fill="#dff0f7" stroke="#7a5233" stroke-width="1.5"/><path d="M99 70 v22 M84 81 h30" stroke="#7a5233"/>`;
+    <rect x="84" y="70" width="30" height="22" fill="#dff0f7" stroke="#7a5233" stroke-width="1.5"/><path d="M87 89 L96 72 h6 L93 89z" fill="#fff" opacity=".55"/><path d="M99 70 v22 M84 81 h30" stroke="#7a5233"/>`;
   if (done[3]) s += `<rect x="102" y="76" width="9" height="13" rx="2" fill="#dbeef2" stroke="#6a8a9a"/><rect x="101.5" y="74" width="10" height="3" fill="#a77b4a"/><path d="M103 82 h7" stroke="#8a7a50" stroke-width="1.4"/>`;
   // porch shelf with cornmeal jars
   s += `<rect x="130" y="96" width="44" height="3" fill="#7a5233"/><rect x="130" y="116" width="44" height="3" fill="#7a5233"/><path d="M132 99 v20 M172 99 v20" stroke="#7a5233" stroke-width="1.5"/>`;
@@ -291,7 +308,7 @@ export function sceneArt({ done = [false, false, false, false, false], jars = 0,
   s += `<g stroke="#b08a5a" stroke-width="2">${[190, 220, 250, 280, 310, 340, 370].map(x => `<path d="M${x} 88 v24"/>`).join('')}<path d="M186 94 H396 M186 106 H396"/></g>`;
   if (done[2]) {
     const colors = ['#d9534f', '#f0ad4e', '#5cb85c', '#5bc0de', '#9b59b6', '#f2cf5b', '#d9534f', '#f0ad4e', '#5cb85c', '#5bc0de', '#9b59b6', '#f2cf5b', '#d9534f'];
-    s += `<path d="M190 78 Q280 96 370 78" stroke="#6b4b2a" fill="none" stroke-width="1"/>` + colors.map((c, k) => { const x = 194 + k * 13.4; const t = (x - 190) / 180; const y = 78 + Math.sin(t * Math.PI) * 9; return `<path d="M${x} ${y} l6 0 l-3 9z" fill="${c}"/>`; }).join('');
+    s += `<g class="bunting"><path d="M190 78 Q280 96 370 78" stroke="#6b4b2a" fill="none" stroke-width="1"/>` + colors.map((c, k) => { const x = 194 + k * 13.4; const t = (x - 190) / 180; const y = 78 + Math.sin(t * Math.PI) * 9; return `<path d="M${x} ${y} l6 0 l-3 9z" fill="${c}"/>`; }).join('') + '</g>';
   }
   // garden beds: corn, beans, squash
   s += `<g><path d="M150 132 h236" stroke="#6e4a2e" stroke-width="10" stroke-linecap="round"/>

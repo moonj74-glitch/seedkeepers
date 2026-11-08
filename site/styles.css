@@ -269,3 +269,22 @@ progress { display: block; width: min(12em, 100%); height: .9em; margin-top: 4px
 @media (max-width: 640px) and (prefers-color-scheme: dark) {
   html:not(.large-text) .tabs button[aria-current="page"] { background: #2f7428; }
 }
+
+/* v0.1.7: gentle life in the art (all of it is switched off by reduced motion, above) */
+.plot svg .plant, .plot-panel svg .plant { transform-box: view-box; transform-origin: 50px 79px; animation: sway 7s ease-in-out infinite; }
+.plots .plot:nth-child(3n+2) .plant { animation-delay: -2.4s; animation-duration: 7.6s; }
+.plots .plot:nth-child(3n) .plant { animation-delay: -4.7s; animation-duration: 6.6s; }
+@keyframes sway { 0%, 100% { transform: rotate(-1.2deg); } 50% { transform: rotate(1.2deg); } }
+.eyes { transform-box: fill-box; transform-origin: center; animation: blink 5.2s infinite; }
+.mini-who .eyes, .req .portrait .eyes { animation-delay: -2.1s; }
+@keyframes blink { 0%, 95%, 100% { transform: none; } 97% { transform: scaleY(.12); } }
+.scene-who .who-body { transform-box: view-box; transform-origin: 50px 100px; animation: breathe 3.8s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { transform: none; } 50% { transform: translateY(-1px) scale(1.012); } }
+.scene-who.speak svg { animation: hop .38s ease-out; }
+@keyframes hop { 0% { transform: translateY(0); } 40% { transform: translateY(-5px); } 100% { transform: none; } }
+.cloud { transform-box: view-box; }
+.cloud.c1 { animation: drift 46s ease-in-out infinite alternate; }
+.cloud.c2 { animation: drift 58s ease-in-out infinite alternate-reverse; }
+@keyframes drift { from { transform: translateX(-14px); } to { transform: translateX(22px); } }
+.bunting { transform-box: view-box; transform-origin: 280px 78px; animation: flutter 5s ease-in-out infinite; }
+@keyframes flutter { 0%, 100% { transform: none; } 50% { transform: skewX(-1.5deg) translateY(.6px); } }

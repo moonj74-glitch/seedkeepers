@@ -15,7 +15,7 @@ import {
 } from './text.js';
 import { gardenView, seedsView, requestsView, libraryView, settingsView, helpView } from './views.js';
 
-const VERSION = '0.1.6';
+const VERSION = '0.1.7';
 
 function safeStorage() {
   try { const ls = globalThis.localStorage; return ls || null; } catch { return null; }
@@ -117,6 +117,8 @@ function showScene(scene) {
   const show = () => {
     const line = scene.lines[k];
     pic.innerHTML = portrait(line.who, NAMES[line.who], line.mood);
+    // A small hop as each line starts (CSS; off under reduced motion).
+    pic.classList.remove('speak'); void pic.offsetWidth; pic.classList.add('speak');
     name.textContent = NAMES[line.who];
     text.textContent = line.text;
     count.textContent = `${k + 1} of ${scene.lines.length}`;
