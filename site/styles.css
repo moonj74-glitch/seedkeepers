@@ -317,3 +317,18 @@ button { transition: background-color .15s, box-shadow .15s, transform .08s; }
 @keyframes drop-fall { 0% { opacity: .95; transform: translateY(-14px); } 85% { opacity: .9; } 100% { opacity: 0; transform: translateY(54px); } }
 @media (prefers-reduced-motion: reduce) { .splash { display: none; } }
 .reduced-motion .splash { display: none; }
+/* v0.1.7: family tree as small cards joined by elbow lines */
+.tree ul { border-left: 0; margin-left: 1.1em; padding-left: 1.1em; position: relative; }
+.tree ul > li { position: relative; }
+.tree ul > li::before { content: ''; position: absolute; left: -1.1em; top: 0; bottom: 0; border-left: 2px solid var(--line); }
+.tree ul > li:last-child::before { bottom: auto; height: 1.4em; }
+.tree ul > li::after { content: ''; position: absolute; left: -1.1em; top: 1.4em; width: .9em; border-top: 2px solid var(--line); }
+.tree-card { display: flex; gap: 10px; align-items: flex-start; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; box-shadow: 0 1px 3px rgba(60, 45, 20, .06); }
+.tree-badge { flex: none; width: 1.9em; height: 1.9em; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 700; background: #ece5d2; color: #3d3524; border: 1px solid #cbbf9e; }
+.tree-badge.look-smooth, .tree-badge.look-indeterminate, .tree-badge.look-dark { background: #e3f0d6; color: #23511f; border-color: #a9c98f; }
+.tree-badge.look-wrinkled, .tree-badge.look-determinate, .tree-badge.look-light { background: #f8ead0; color: #6b4300; border-color: #dfc08a; }
+@media (prefers-color-scheme: dark) {
+  .tree-badge { background: #343c2e; color: var(--ink); border-color: #55664b; }
+  .tree-badge.look-smooth, .tree-badge.look-indeterminate, .tree-badge.look-dark { background: #2b4127; color: #cfeec0; border-color: #4a7a40; }
+  .tree-badge.look-wrinkled, .tree-badge.look-determinate, .tree-badge.look-light { background: #46391f; color: #f4dcae; border-color: #7a6233; }
+}

@@ -14,6 +14,7 @@ An offline plant-genetics garden game: corn, beans and squash, built to the SKv4
 - **v0.1.4:** spec correction. The indeterminate bean is no longer drawn or described as climbing (see DECISIONS item 53). Replaces v0.1.3.
 - **v0.1.5:** story-card wording revised after an independent Perplexity fact check (see `docs/STORY-RESEARCH.md`). Cards remain drafts that need review.
 - **v0.1.6:** the learning loop. The guide names both parents, asks for a prediction (never required) and explains each guided result; every later corn harvest lists the new seeds with one next idea; a Next experiment card walks through Ellie's bet. Also a phone tab bar, garden-first layout and reveal wording fixes. Merges `feature/first-cross-clarity` and adapts one change from `claude/seedkeepers-corn-next-step`. Rules and save format are unchanged.
+- **v0.1.7 (in progress on branch `claude/seedkeepers-v0.1.7`):** living art (soft light; plants sway, characters blink and breathe, clouds drift; all off under reduced motion), seedlings redrawn, Punnett boxes show looks, family tree as cards, watering drops, confetti for finished requests, press feedback, calmer notices, and focus kept in the plot panel. Rules and save format are unchanged.
 
 See `OPENING.md` to run it, and `docs/TEST-REPORT.md` for what has and hasn't been tested.
 

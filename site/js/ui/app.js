@@ -374,32 +374,35 @@ ctx.answer = ri => {
 
 ctx.family = ({ plantId, lot }) => {
   const s = session.state;
-  const desc = p => `${plantName(p)}: ${plantOrigin(s, p)}. ${p.observed ? LOOK_TEXT[p.look].long : 'Trait not seen yet'}. ${knowledgeText(p.crop, p)}.`;
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const desc = p => `${plantName(p)}: ${plantOrigin(s, p)}. ${p.observed ? cap(LOOK_TEXT[p.look].long) : 'Trait not seen yet'}. ${knowledgeText(p.crop, p)}.`;
+  // A small round badge with the trait symbol ("?" until the trait is seen); the text beside it says the same in words.
+  const badge = look => h('span', { class: `tree-badge${look ? ` look-${look}` : ''}`, 'aria-hidden': 'true' }, look ? LOOK_TEXT[look].symbol : '?');
+  const card = (look, ...content) => h('div', { class: 'tree-card' }, badge(look), h('div', {}, ...content));
   const node = (id, depth) => {
     const p = getPlant(s, id);
     if (!p) return h('li', {}, `${id}: older history isn't kept.`);
-    const li = h('li', {}, desc(p));
+    const li = h('li', {}, card(p.observed ? p.look : null, desc(p)));
     if (depth < 2 && p.origin === 'bred') li.append(parents(p.motherId, p.mode, p.possibleFathers, depth + 1));
     return li;
   };
   const parents = (motherId, mode, fathers, depth) => {
     const ul = h('ul', {});
-    const m = h('li', {}, h('strong', {}, 'Mother: '));
     const mp = getPlant(s, motherId);
-    m.append(mp ? desc(mp) : "Older history isn't kept.");
+    const m = h('li', {}, card(mp && mp.observed ? mp.look : null, h('strong', {}, 'Mother: '), mp ? desc(mp) : "Older history isn't kept."));
     if (mp && depth < 2 && mp.origin === 'bred') m.append(parents(mp.motherId, mp.mode, mp.possibleFathers, depth + 1));
     ul.append(m);
-    if (mode === 'self') ul.append(h('li', {}, h('strong', {}, 'Father: '), 'the same plant (self-pollinated).'));
-    else if (mode === 'controlled' || fathers.length === 1) ul.append(h('li', {}, h('strong', {}, 'Father: '), (() => { const f = getPlant(s, fathers[0]); return f ? desc(f) : "older history isn't kept."; })()));
-    else ul.append(h('li', {}, h('strong', {}, `Father: one of ${fathers.length} plants that were shedding pollen. `), h('ul', {}, fathers.map(id => node(id, 2)))));
+    if (mode === 'self') ul.append(h('li', {}, card(mp && mp.observed ? mp.look : null, h('strong', {}, 'Father: '), 'the same plant (self-pollinated).')));
+    else if (mode === 'controlled' || fathers.length === 1) { const f = getPlant(s, fathers[0]); ul.append(h('li', {}, card(f && f.observed ? f.look : null, h('strong', {}, 'Father: '), f ? desc(f) : "older history isn't kept."))); }
+    else ul.append(h('li', {}, h('div', { class: 'tree-card' }, h('span', { class: 'tree-badge', 'aria-hidden': 'true' }, String(fathers.length)), h('div', {}, h('strong', {}, `Father: one of ${fathers.length} plants that were shedding pollen. `))), h('ul', {}, fathers.map(id => node(id, 2)))));
     return ul;
   };
   let root;
   if (plantId) {
     const p = getPlant(s, plantId);
-    root = h('ul', { class: 'tree' }, h('li', {}, h('strong', {}, desc(p)), p.origin === 'bred' ? parents(p.motherId, p.mode, p.possibleFathers, 1) : h('p', { class: 'small' }, p.origin === 'gift' ? 'A gift seed: no family history came with it.' : 'No recorded parents.')));
+    root = h('ul', { class: 'tree' }, h('li', {}, card(p.observed ? p.look : null, h('strong', {}, desc(p))), p.origin === 'bred' ? parents(p.motherId, p.mode, p.possibleFathers, 1) : h('p', { class: 'small' }, p.origin === 'gift' ? 'A gift seed: no family history came with it.' : 'No recorded parents.')));
   } else {
-    root = h('ul', { class: 'tree' }, h('li', {}, h('strong', {}, `${lotTitle(s, lot)}: ${lotOrigin(s, lot)}. ${knowledgeText(lot.crop, lot.knowledge)}.`),
+    root = h('ul', { class: 'tree' }, h('li', {}, card(lot.look, h('strong', {}, `${lotTitle(s, lot)}: ${lotOrigin(s, lot)}. ${knowledgeText(lot.crop, lot.knowledge)}.`)),
       lot.origin === 'bred' ? parents(lot.motherId, lot.mode, lot.donors, 1) : h('p', { class: 'small' }, lot.origin === 'gift' ? 'A gift seed: no family history came with it.' : 'No recorded parents.')));
   }
   openDialog({ title: 'Family tree', body: h('div', {}, root, h('p', { class: 'small muted' }, 'The game keeps two generations of history for seeds and living plants. Older history is let go.')), wide: true });

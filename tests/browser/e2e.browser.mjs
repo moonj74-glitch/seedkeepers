@@ -830,6 +830,27 @@ await check('finished-request conversations celebrate with confetti, hidden unde
   }
 });
 
+await check('family tree: cards with trait badges, readable sentences, no page errors', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await restoreFile(page, fixtures.end);
+  await btn(page, 'Restore as a new profile').click();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  await closeDialogs(page);
+  await btn(page, 'Seeds', true).click();
+  const bred = page.locator('.card').filter({ hasText: /open-pollinated|×/ }).filter({ has: page.getByRole('button', { name: 'Family tree' }) });
+  await bred.first().getByRole('button', { name: 'Family tree' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Family tree' });
+  await dlg.waitFor();
+  assert.ok(await dlg.locator('.tree-card').count() >= 3, 'the lot and both parents are cards');
+  assert.equal(await dlg.locator('.tree-badge').count(), await dlg.locator('.tree-card').count(), 'every card has a badge');
+  const text = await dlg.innerText();
+  assert.match(text, /Mother: /);
+  assert.doesNotMatch(text, /\. (smooth|wrinkled|indeterminate|determinate|dark|light) /, 'each sentence starts with a capital');
+  await noErrors(ctx);
+  await ctx.close();
+});
+
 await check('monkey test: 400 random clicks across every screen cause no page errors', async () => {
   const ctx = await context();
   const page = await openPage(ctx, srv.url);
