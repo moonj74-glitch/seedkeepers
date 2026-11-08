@@ -192,7 +192,9 @@ export function plotArt(plot, plant, s, opts = {}) {
   const stage = stageOf(plot, plant);
   const view = { ...plot, watered: plot.wateredAt === s.morning };
   const body = plant.crop === 1 ? cornArt(plot, stage) : plant.crop === 2 ? beanArt(plot, plant, stage) : squashArt(plot, plant, stage, opts);
-  return svg(`${backdrop(view)}<ellipse cx="50" cy="79" rx="20" ry="2.6" fill="#2a1a0e" opacity=".18"/><g class="plant">${body}</g>`);
+  // Just watered: a few drops fall once (CSS; hidden under reduced motion).
+  const splash = opts.splash ? `<g class="splash" fill="${C.water}">${[[30, 0], [44, .12], [58, .05], [70, .18], [38, .26], [64, .3]].map(([x, d]) => `<path d="M${x} 20 q2.4 4 0 6 q-2.4 -2 0 -6z" style="animation-delay:${d}s"/>`).join('')}</g>` : '';
+  return svg(`${backdrop(view)}<ellipse cx="50" cy="79" rx="20" ry="2.6" fill="#2a1a0e" opacity=".18"/><g class="plant">${body}</g>${splash}`);
 }
 
 export function kernelGrid(groups, total) {

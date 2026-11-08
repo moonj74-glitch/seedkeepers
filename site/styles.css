@@ -312,3 +312,8 @@ button { transition: background-color .15s, box-shadow .15s, transform .08s; }
 @keyframes confetti-fall { 0% { opacity: 1; transform: translateY(0) rotate(0); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(165px) rotate(320deg); } }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
 .reduced-motion .confetti { display: none; }
+/* v0.1.7: drops fall once on a plot that was just watered */
+.splash path { transform-box: view-box; animation: drop-fall .75s ease-in forwards; opacity: 0; }
+@keyframes drop-fall { 0% { opacity: .95; transform: translateY(-14px); } 85% { opacity: .9; } 100% { opacity: 0; transform: translateY(54px); } }
+@media (prefers-reduced-motion: reduce) { .splash { display: none; } }
+.reduced-motion .splash { display: none; }

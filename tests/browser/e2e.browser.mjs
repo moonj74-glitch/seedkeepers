@@ -773,7 +773,7 @@ await check('keyboard: after planting from the plot panel, focus stays in the pa
   await ctx.close();
 });
 
-await check('Punnett boxes show each look; a run of mornings leaves at most two notices', async () => {
+await check('Punnett boxes show each look; watering drops play once; a run of mornings leaves at most two notices', async () => {
   const ctx = await context();
   const page = await openPage(ctx, srv.url);
   await newProfile(page);
@@ -786,9 +786,13 @@ await check('Punnett boxes show each look; a run of mornings leaves at most two 
     await page.locator(`[data-key="plot-${plot}"]`).click();
     await page.locator(`[data-key^="plant-${plot}-"][data-key$="-${look}"]`).first().click();
   }
+  await btn(page, 'Water all').click();
+  assert.equal(await page.locator('.plots .splash').count(), 2, 'both newly watered plots get falling drops');
+  await page.locator('[data-key="plot-4"]').click();
+  assert.equal(await page.locator('.plots .splash').count(), 0, 'the drops play once');
   for (let d = 0; d < 3; d++) {
     if (d === 2) { await page.locator('[data-key="plot-0"]').click(); await btn(page, 'Bag the ear', true).click(); }
-    await btn(page, 'Water all').click();
+    if (d > 0) await btn(page, 'Water all').click();
     await btn(page, 'Next morning', true).first().click();
     await closeDialogs(page);
   }

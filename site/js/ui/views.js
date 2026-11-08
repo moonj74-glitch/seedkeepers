@@ -158,7 +158,7 @@ function gardenGrid(ctx, step) {
         grid.querySelector(`[data-key="plot-${j}"]`)?.focus();
       },
     },
-    h('div', { class: ctx.ui.grew.has(i) ? 'grow' : '', svg: plotArt(plot, p, s, { colorblind: s.profile.settings.colorblind }) }),
+    h('div', { class: ctx.ui.grew.has(i) ? 'grow' : '', svg: plotArt(plot, p, s, { colorblind: s.profile.settings.colorblind, splash: ctx.ui.splash.has(i) }) }),
     h('span', { class: 'cap' }, `Plot ${i + 1}${p ? ` · ${plantName(p)}` : ''}`),
     h('span', { class: 'flags' }, plotFlags(s, plot)));
     grid.append(b);

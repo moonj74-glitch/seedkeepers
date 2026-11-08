@@ -29,7 +29,7 @@ const session = new GameSession({
 });
 
 const ui = {
-  view: 'garden', plot: null, shelfCrop: 0, favOnly: false, grew: new Set(), offline: 'unknown', update: null,
+  view: 'garden', plot: null, shelfCrop: 0, favOnly: false, grew: new Set(), splash: new Set(), offline: 'unknown', update: null,
   lastActive: Date.now(), autoOpened: false, lastGuide: '', updating: false,
 };
 const sound = new Sound();
@@ -143,6 +143,7 @@ ctx.scene = showScene;
 // Every player action goes through one fresh gesture token (or a token captured when a dialog opened).
 function act(type, args = {}, opts = {}) {
   const token = opts.token || session.gesture();
+  const wetBefore = type === 'water' || type === 'waterAll' ? session.state.plots.map(p => p && p.wateredAt) : null;
   const r = session.dispatch(token, { type, ...args });
   if (!r.ok) {
     sound.play('error');
@@ -153,6 +154,8 @@ function act(type, args = {}, opts = {}) {
   trackActive();
   if (opts.sound) sound.play(opts.sound);
   if (opts.grew !== undefined) ui.grew.add(opts.grew);
+  // Plots that were just watered get a short sprinkle of drops (decorative).
+  if (wetBefore) session.state.plots.forEach((p, i) => { if (p && p.wateredAt !== wetBefore[i]) ui.splash.add(i); });
   if (!opts.quiet) handleEvents(r.result.events);
   if (r.result && r.result.warning) toast(r.result.warning);
   if (r.result && r.result.message && type !== 'harvestAll') toast(r.result.message);
@@ -724,6 +727,7 @@ function render() {
     }
   }
   ui.grew.clear();
+  ui.splash.clear();
   if (focusKey) {
     const el = app.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);
     if (el && !el.disabled) el.focus({ preventScroll: true });
