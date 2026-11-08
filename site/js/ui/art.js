@@ -61,9 +61,12 @@ const leaf = (x, y, len, ang, fill = 'url(#sk-leaf)', w = 0.32) => {
   return `<path d="M${x} ${y} Q${mx + nx} ${my + ny} ${ex} ${ey} Q${mx - nx * 0.6} ${my - ny * 0.6} ${x} ${y}z" fill="${fill}"/><path d="M${x} ${y} Q${mx + nx * 0.2} ${my + ny * 0.2} ${ex} ${ey}" stroke="#ffffff" stroke-opacity=".35" stroke-width=".6" fill="none"/>`;
 };
 
-function sprout(h = 12) {
+// A seedling: a short curved stem with two plump seed leaves, softly lit.
+function sprout(h = 14) {
+  h += 5;
   const top = 78 - h;
-  return `<path d="M50 78 V${top}" stroke="#5ea845" stroke-width="2.6" stroke-linecap="round"/>${leaf(50, top + 2, 13, 205)}${leaf(50, top + 2, 13, 335)}<ellipse cx="50" cy="78" rx="6" ry="1.6" fill="#000" opacity=".15"/>`;
+  const coty = (dir) => `<g transform="rotate(${-dir * 24} 50 ${top + 1})"><ellipse cx="${50 + dir * 7.5}" cy="${top}" rx="8" ry="4.6" fill="url(#sk-leaf)"/><ellipse cx="${50 + dir * 6.5}" cy="${top - 1.4}" rx="4.2" ry="1.5" fill="#fff" opacity=".28"/><path d="M50 ${top + 1} Q${50 + dir * 7} ${top + 0.5} ${50 + dir * 13} ${top - 0.6}" stroke="#2f7a2a" stroke-opacity=".35" stroke-width=".7" fill="none"/></g>`;
+  return `<ellipse cx="50" cy="78.5" rx="7" ry="1.8" fill="#000" opacity=".15"/><path d="M50 78 Q48 ${78 - h * 0.55} 50 ${top + 1}" stroke="#5ea845" stroke-width="3" stroke-linecap="round" fill="none"/>${coty(-1)}${coty(1)}`;
 }
 
 function bag(x, y, w, h) {
