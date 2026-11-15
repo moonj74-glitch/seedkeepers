@@ -245,7 +245,7 @@ function showReveal(results, events) {
   const shared = finished && results.every(r => r.prediction === results[0].prediction) ? results[0].prediction : undefined;
   const newCornLots = []; // later (unguided) corn harvests: one next idea for the whole reveal
   for (const r of results) {
-    const card = h('div', { class: 'card' }, h('div', { class: 'harvest-art', svg: harvestArt(r.crop) }), h('h3', {}, `Plot ${r.plot + 1}: ${CROP_NAME[r.crop]} harvest`), h('p', {}, harvestSummary(r)));
+    const card = h('div', { class: 'card' }, h('div', { class: 'harvest-art', svg: harvestArt(r.crop, r.crop === 3 ? motherLook(r) : null) }), h('h3', {}, `Plot ${r.plot + 1}: ${CROP_NAME[r.crop]} harvest`), h('p', {}, harvestSummary(r)));
     if (r.crop === 1) {
       card.append(h('div', { class: 'kernels', role: 'img', 'aria-label': `${r.smooth} smooth and ${r.wrinkled} wrinkled kernels`, svg: kernelGrid([{ look: 'smooth', count: r.smooth }, { look: 'wrinkled', count: r.wrinkled }], r.smooth + r.wrinkled) }));
       const fb = shared === undefined ? predictionFeedback(r, motherLook(r)) : null;

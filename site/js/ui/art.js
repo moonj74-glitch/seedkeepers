@@ -387,12 +387,13 @@ export function lotIcon(lot, label = '') {
 }
 
 // A crop close-up for the top of a harvest reveal.
-export function harvestArt(crop) {
+// For squash, `fruitLook` is the mother's observed fruit shade (the fruit is hers); unknown falls back to dark as before.
+export function harvestArt(crop, fruitLook = null) {
   if (crop === 1) return svg(`<rect width="120" height="60" rx="10" fill="#fbf3e2"/><path d="M14 30 q30 -20 70 -14 q14 2 22 14 q-8 12 -22 14 q-40 6 -70 -14z" fill="#e7c46a" stroke="#a37f22"/>
     ${Array.from({ length: 30 }, (_, k) => `<circle cx="${26 + (k % 10) * 7}" cy="${24 + Math.floor(k / 10) * 6}" r="2.6" fill="url(#sk-kernel)" stroke="#a37f22" stroke-width=".3"/>`).join('')}
     <path d="M14 30 h-8" stroke="#8a6a3a" stroke-width="5" stroke-linecap="round"/><path d="M18 27 q10 -12 26 -12 q-14 6 -18 14z M18 33 q10 12 26 12 q-14 -6 -18 -14z" fill="#d9c08a" stroke="#8a6a3a" stroke-width=".7"/>`, '', '0 0 120 60');
   if (crop === 2) return svg(`<rect width="120" height="60" rx="10" fill="#f4f7ea"/>${[0, 1, 2].map(k => `<g transform="translate(${18 + k * 32} 14) rotate(${k * 8 - 8})"><path d="M0 0 q14 4 26 18 q-2 6 -8 4 q-10 -12 -18 -16z" fill="#c8ab70" stroke="#8a6a3a"/>${[6, 12, 18].map(x => `<ellipse cx="${x}" cy="${x * 0.6}" rx="2.6" ry="2" fill="#efe6d2"/>`).join('')}</g>`).join('')}`, '', '0 0 120 60');
-  return svg(`<rect width="120" height="60" rx="10" fill="#f7f6e6"/><ellipse cx="44" cy="32" rx="26" ry="16" fill="url(#sk-dark-fruit)" stroke="#173d1a"/><path d="M60 22 a22 14 0 0 1 0 20" fill="#fff6d8" stroke="#a99a6a"/>
+  return svg(`<rect width="120" height="60" rx="10" fill="#f7f6e6"/><ellipse cx="44" cy="32" rx="26" ry="16" fill="url(#${fruitLook === 'light' ? 'sk-light-fruit' : 'sk-dark-fruit'})" stroke="${fruitLook === 'light' ? '#8a9a4a' : '#173d1a'}"/><path d="M60 22 a22 14 0 0 1 0 20" fill="#fff6d8" stroke="#a99a6a"/>
     ${[[64, 26], [68, 32], [64, 38]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="3.4" ry="1.8" fill="#f3ecd2" stroke="#a99a6a" stroke-width=".4"/>`).join('')}
     ${[[86, 22], [96, 30], [88, 40], [104, 40], [100, 18]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="4" ry="2.2" transform="rotate(30 ${x} ${y})" fill="#f3ecd2" stroke="#a99a6a" stroke-width=".5"/>`).join('')}`, '', '0 0 120 60');
 }
