@@ -1,6 +1,6 @@
 {
   "name": "seedkeepers",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "private": true,
   "description": "Seedkeepers: an offline plant-genetics garden game (test candidate, unreleased).",
   "type": "module",

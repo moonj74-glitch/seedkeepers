@@ -332,3 +332,10 @@ button { transition: background-color .15s, box-shadow .15s, transform .08s; }
   .tree-badge.look-smooth, .tree-badge.look-indeterminate, .tree-badge.look-dark { background: #2b4127; color: #cfeec0; border-color: #4a7a40; }
   .tree-badge.look-wrinkled, .tree-badge.look-determinate, .tree-badge.look-light { background: #46391f; color: #f4dcae; border-color: #7a6233; }
 }
+/* v0.1.8: illustrated steps on the Help page */
+.help-steps { list-style: none; counter-reset: step; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; padding: 0; margin: 4px 0 10px; }
+.help-steps li { counter-increment: step; position: relative; background: #fbf7ea; border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
+.help-steps li::before { content: counter(step); position: absolute; top: 6px; left: 6px; width: 1.6em; height: 1.6em; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: .85rem; }
+.help-step-art svg { width: 100%; height: auto; display: block; border-radius: 8px; }
+.help-steps p { margin: 6px 2px 2px; font-size: .92rem; }
+@media (prefers-color-scheme: dark) { .help-steps li { background: #232b20; } .help-steps li::before { background: #2f7428; } }

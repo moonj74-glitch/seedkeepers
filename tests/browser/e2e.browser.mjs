@@ -851,6 +851,22 @@ await check('family tree: cards with trait badges, readable sentences, no page e
   await ctx.close();
 });
 
+await check('Help page: illustrated step lists for each crop, with written steps and decorative art', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await newProfile(page);
+  await btn(page, 'Help', true).click();
+  for (const [title, n] of [['Crossing corn', 4], ['Crossing beans', 2], ['Crossing squash', 3]]) {
+    const list = page.getByRole('list', { name: `${title}, step by step` });
+    assert.equal(await list.getByRole('listitem').count(), n, title);
+    assert.equal(await list.locator('svg[aria-hidden="true"]').count(), n, `${title}: drawings are decorative`);
+    for (const t of await list.locator('p').allInnerTexts()) assert.ok(t.length > 20, 'each step is written out');
+  }
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 1);
+  await noErrors(ctx);
+  await ctx.close();
+});
+
 await check('monkey test: 400 random clicks across every screen cause no page errors', async () => {
   const ctx = await context();
   const page = await openPage(ctx, srv.url);

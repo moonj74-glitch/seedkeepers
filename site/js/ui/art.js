@@ -457,3 +457,34 @@ export function confettiArt() {
   }
   return `<g class="confetti">${g}</g>`;
 }
+
+// Small illustrated steps for the Help page (decorative: each step has a written caption beside it).
+const mini = body => svg(`<rect width="100" height="80" rx="8" fill="url(#sk-sky)"/><circle cx="92" cy="4" r="22" fill="url(#sk-sunglow)"/><path d="M0 66 Q50 62 100 66 V80 H0z" fill="url(#sk-soil)"/>${body}`, '', '0 0 100 80');
+const stalk = (x, top) => `<path d="M${x} 66 V${top}" stroke="#4f9a3e" stroke-width="3" stroke-linecap="round"/>` +
+  `<path d="M${x} 56 q-14 -8 -20 2 q10 -2 20 -2z M${x} 48 q14 -8 20 2 q-10 -2 -20 -2z" fill="url(#sk-leaf)"/>`;
+const tassel = (x, y) => `<g stroke="#e3c14a" stroke-width="1.6" stroke-linecap="round" fill="none"><path d="M${x} ${y + 6} V${y - 4}"/><path d="M${x} ${y} q-6 -3 -9 1 M${x} ${y} q6 -3 9 1 M${x} ${y + 3} q-5 -2 -8 3 M${x} ${y + 3} q5 -2 8 3"/></g>`;
+const paperBag = (x, y, w, h) => `<g><path d="M${x} ${y} h${w} l-1.5 ${h} h${-w + 3}z" fill="#f3ead2" stroke="#b9a77f"/><path d="M${x + 2} ${y + 3} h${w - 4}" stroke="#b9a77f" stroke-width=".7"/></g>`;
+const pollen = (pts, r = 1.3) => `<g fill="#f2c94c" stroke="#c9971f" stroke-width=".3">${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>`;
+const arrow = (x1, y1, x2, y2) => `<path d="M${x1} ${y1} Q${(x1 + x2) / 2} ${Math.min(y1, y2) - 10} ${x2} ${y2}" stroke="#c8553d" stroke-width="1.6" fill="none" stroke-dasharray="3 2"/><path d="M${x2} ${y2} l-4 -3 M${x2} ${y2} l-1 -5" stroke="#c8553d" stroke-width="1.6" stroke-linecap="round"/>`;
+const kernel = (x, y, wr) => wr ? `<g><circle cx="${x}" cy="${y}" r="3.4" fill="url(#sk-wrinkled)" stroke="#9a7a3a" stroke-width=".4"/><path d="M${x - 2} ${y - 1} q2 1.5 4 0 M${x - 1.6} ${y + 1.2} q1.6 1 3.2 0" stroke="#9a7a3a" stroke-width=".5" fill="none"/></g>` : `<circle cx="${x}" cy="${y}" r="3.4" fill="url(#sk-kernel)" stroke="#b08a2a" stroke-width=".4"/>`;
+const flowerStar = (x, y, r = 7) => { let d = ''; for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * .45 : r; d += `${k ? 'L' : 'M'}${(x + Math.cos(a) * rr).toFixed(1)} ${(y + Math.sin(a) * rr).toFixed(1)}`; } return `<path d="${d}z" fill="url(#sk-flower)" stroke="#c9971f" stroke-width=".5"/>`; };
+const vine = `<path d="M8 64 Q40 58 70 63 T96 60" stroke="#5aa14f" stroke-width="2.4" fill="none"/><ellipse cx="30" cy="54" rx="11" ry="8" fill="url(#sk-leaf)"/><ellipse cx="76" cy="52" rx="10" ry="7.5" fill="url(#sk-leaf)"/>`;
+
+export function helpStepArt(kind) {
+  switch (kind) {
+    case 'corn-bag': return mini(`${stalk(44, 14)}${tassel(44, 12)}${bag(48, 30, 13, 20)}`);
+    case 'corn-pollen': return mini(`${stalk(40, 20)}${tassel(40, 18)}${pollen([[37, 28], [43, 31], [39, 35], [45, 36], [41, 40]])}${paperBag(33, 42, 16, 14)}`);
+    case 'corn-apply': return mini(`${stalk(58, 16)}${bag(62, 32, 13, 20)}${paperBag(14, 26, 16, 14)}${pollen([[22, 24], [26, 21]])}${arrow(30, 26, 62, 36)}`);
+    case 'corn-harvest': {
+      const ks = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 7; c++) ks.push(kernel(28 + c * 7.4, 30 + r * 7.6, (r * 7 + c) % 4 === 1));
+      return mini(`<path d="M18 38 q-8 -2 -12 4 q8 4 12 0z" fill="#c8ab70"/><ellipse cx="50" cy="38" rx="30" ry="13" fill="#f6e7b0" stroke="#b08a2a" stroke-width=".8"/>${ks.join('')}`);
+    }
+    case 'squash-tape': return mini(`${vine}<ellipse cx="52" cy="52" rx="5" ry="3.6" fill="#8fbf5a"/><path d="M57 52 q6 -10 2 -16 q-6 4 -4 10 q-4 -6 -9 -4 q2 7 9 10z" fill="#f6c94a" stroke="#c9971f" stroke-width=".6"/><path d="M53 42 l9 4" stroke="#fff" stroke-width="3.2"/><path d="M53 42 l9 4" stroke="#b9a77f" stroke-width="3.2" stroke-opacity=".35"/>`);
+    case 'squash-pollinate': return mini(`${vine}${flowerStar(24, 40)}<text x="24" y="75" font-size="6.5" text-anchor="middle" fill="#fbf3dc" font-family="sans-serif">male</text>${pollen([[24, 40], [27, 38]], 1.2)}${arrow(30, 38, 66, 42)}<ellipse cx="74" cy="50" rx="5" ry="3.6" fill="#8fbf5a"/>${flowerStar(72, 42, 6.5)}<text x="74" y="75" font-size="6.5" text-anchor="middle" fill="#fbf3dc" font-family="sans-serif">female</text>`);
+    case 'squash-fruit': return mini(`${vine}<ellipse cx="50" cy="55" rx="15" ry="9" fill="url(#sk-dark-fruit)"/><ellipse cx="45" cy="51" rx="5" ry="2" fill="#fff" opacity=".25"/><path d="M36 55 q-4 -6 0 -10" stroke="#5aa14f" stroke-width="1.6" fill="none"/>`);
+    case 'bean-habit': return mini(`<path d="M30 66 V18" stroke="#4f9a3e" stroke-width="2.4" stroke-linecap="round"/>${[24, 34, 44, 54].map((y, k) => `<ellipse cx="${30 + (k % 2 ? 6 : -6)}" cy="${y}" rx="6" ry="3.6" fill="url(#sk-leaf)"/>`).join('')}<path d="M30 18 q3 -4 6 -2" stroke="#4f9a3e" stroke-width="1.6" fill="none"/><text x="40" y="20" font-size="12" font-weight="700" fill="#2d6b2a" font-family="sans-serif">↑</text>` +
+      `<path d="M72 66 V42" stroke="#4f9a3e" stroke-width="2.4" stroke-linecap="round"/>${[48, 56].map((y, k) => `<ellipse cx="${72 + (k % 2 ? 6 : -6)}" cy="${y}" rx="6" ry="3.6" fill="url(#sk-leaf)"/>`).join('')}${[[68, 38], [72, 35], [76, 38]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.6" fill="#f6f1ff" stroke="#9a7fc9" stroke-width=".6"/>`).join('')}<text x="80" y="32" font-size="12" fill="#6b4300" font-family="sans-serif">✿</text>`);
+    case 'bean-cross': return mini(`<path d="M28 66 V30" stroke="#4f9a3e" stroke-width="2.4"/><ellipse cx="22" cy="44" rx="6" ry="3.6" fill="url(#sk-leaf)"/><circle cx="28" cy="28" r="2.8" fill="#f6f1ff" stroke="#9a7fc9" stroke-width=".6"/>${pollen([[30, 25]], 1.2)}${arrow(32, 26, 68, 30)}<path d="M72 66 V34" stroke="#4f9a3e" stroke-width="2.4"/><ellipse cx="78" cy="46" rx="6" ry="3.6" fill="url(#sk-leaf)"/><circle cx="72" cy="31" r="2.8" fill="#e8dcff" stroke="#9a7fc9" stroke-width=".6"/>`);
+  }
+  return '';
+}

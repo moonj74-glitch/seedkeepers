@@ -98,3 +98,7 @@ These are the places where SKv40 left room and the code had to choose. Each one 
 70. **Seedlings.** Redrawn as a short curved stem with two plump seed leaves angled up, with a soft highlight and ground shadow, in place of the thin sprout. All three crops share it, as before: a seedling shows no trait.
 71. **Watering feedback.** Each plot that was just watered (by Water or Water all) shows a few drops falling once, in under a second. It is decorative and hidden under reduced motion; the soil already darkens and the plot says it was watered.
 72. **Family tree as cards.** Each relative is a small card with a round badge showing the trait symbol ("?" until seen, or the number of possible fathers), joined by elbow lines. The text is the same as before, except that the look now starts with a capital ("Corn 1 × Corn 2. Smooth kernel."). The badges are hidden from screen readers, because the text already says the same thing.
+
+## v0.1.8 (no change to rules or save format)
+
+73. **Illustrated Help steps.** "Crossing corn" (4 steps), "Crossing beans" (2) and "Crossing squash" (3) open with a numbered strip of small drawings. Each step is written out in full, and the drawings are hidden from screen readers. The bean drawings show habit by an upright growing tip versus a flower cluster, with no pole or twining (SKv40).

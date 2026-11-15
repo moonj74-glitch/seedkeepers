@@ -7,7 +7,7 @@ import {
   REQUESTS, attemptText, ellieResponse, lupeLabelText, LIBRARY, LIBRARY_HINTS, STORIES, STORY_STATUS,
   tutorialStep, shelfText, lotSummary, OBSERVE_WHEN, PROFILE_NAMES, PREDICTION_HELP, CROP_INTRO, nextExperiment,
 } from './text.js';
-import { plotArt, portrait, packetArt, lotIcon, libraryArt } from './art.js';
+import { plotArt, portrait, packetArt, lotIcon, libraryArt, helpStepArt } from './art.js';
 import { replayableScenes, hintFor, REQUEST_LINES, NAMES } from './story.js';
 import { goalText } from './text.js';
 
@@ -518,6 +518,25 @@ export function settingsView(ctx) {
 
 // ------------------------------------------------------------------ help
 
+// Illustrated steps shown above the matching Help sections. The written step is the content; the drawing is decoration.
+const HELP_STEPS = {
+  'Crossing corn': [
+    ['corn-bag', 'Bag the ear while the plant shows "ear and tassel forming".'],
+    ['corn-pollen', 'Next morning it flowers: collect pollen from a tassel.'],
+    ['corn-apply', 'Put that pollen on the bagged ear the same morning.'],
+    ['corn-harvest', 'Harvest the dry ear: the kernels show smooth ● or wrinkled ✱.'],
+  ],
+  'Crossing beans': [
+    ['bean-habit', 'At buds, each bean shows its habit: keeps growing ↑ or stops in flowers ✿.'],
+    ['bean-cross', 'Cross it at buds with another bean at buds or flowers. Otherwise it pollinates itself.'],
+  ],
+  'Crossing squash': [
+    ['squash-tape', 'Tape the female bud before it opens.'],
+    ['squash-pollinate', 'Bring pollen from a male flower (any squash, including itself).'],
+    ['squash-fruit', 'The fruit belongs to the mother. Grow its seeds to see their shade.'],
+  ],
+};
+
 const HELP = [
   ['How a morning works', [
     'Time moves only when you press Next morning. Closing the game pauses it, and plants never die from neglect.',
@@ -566,8 +585,13 @@ const HELP = [
 export function helpView(ctx) {
   const wrap = h('div', { class: 'stack' }, h('h1', {}, 'How to play'));
   wrap.append(h('nav', { class: 'card', 'aria-label': 'Help topics' }, h('ul', { class: 'help-toc' }, HELP.map(([t], k) => h('li', {}, h('a', { href: `#help-${k}` }, t))))));
-  HELP.forEach(([title, paras], k) => wrap.append(h('section', { class: 'card', id: `help-${k}`, 'aria-labelledby': `help-h-${k}` },
-    h('h2', { id: `help-h-${k}` }, title), h('ul', {}, paras.map(p => h('li', {}, p))))));
+  HELP.forEach(([title, paras], k) => {
+    const sec = h('section', { class: 'card', id: `help-${k}`, 'aria-labelledby': `help-h-${k}` }, h('h2', { id: `help-h-${k}` }, title));
+    const steps = HELP_STEPS[title];
+    if (steps) sec.append(h('ol', { class: 'help-steps', 'aria-label': `${title}, step by step` }, steps.map(([art, text]) => h('li', {}, h('div', { class: 'help-step-art', svg: helpStepArt(art) }), h('p', {}, text)))));
+    sec.append(h('ul', {}, paras.map(p => h('li', {}, p))));
+    wrap.append(sec);
+  });
   wrap.append(makeButton(ctx, 'Read this page aloud', () => ctx.reader.say(HELP.map(([t, p]) => `${t}. ${p.join(' ')}`).join(' ')), { key: 'help-read', always: true }));
   return wrap;
 }

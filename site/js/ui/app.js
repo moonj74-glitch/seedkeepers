@@ -15,7 +15,7 @@ import {
 } from './text.js';
 import { gardenView, seedsView, requestsView, libraryView, settingsView, helpView } from './views.js';
 
-const VERSION = '0.1.7';
+const VERSION = '0.1.8';
 
 function safeStorage() {
   try { const ls = globalThis.localStorage; return ls || null; } catch { return null; }
