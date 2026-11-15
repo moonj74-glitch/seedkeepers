@@ -113,3 +113,36 @@ Interface text and views only. That branch's own report, in summary:
 - **Reveal wording:** event lines are shown once each, and a line already said in the reveal isn't repeated. "Two dominant copies?." lost its extra period.
 - **Merge fixes:** two browser checks needed updating once the branches were combined: the welcome and wrap-up conversations, and the plot label's new bagging hint. They were test interactions, not game faults.
 - **Screenshots reviewed by eye** at 390×844 and 1280×900, in light and dark themes (not committed).
+
+## 8. v0.1.7 private test run (SKv44, 2026-11-11)
+
+**Build tested:** commit 5c7c0d667c2d56dc58af6a16519589414450ffd9 on `claude/seedkeepers-v0.1.7`, extracted with `git archive` into a clean scratch folder. **Environment:** Linux cloud container, Node 22.22.0, Playwright with headless desktop Chromium 153.0.8010.12.
+
+| Suite | Command | Result |
+|---|---|---|
+| Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **31 of 31 pass** |
+| Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **5 of 5 pass** |
+
+No checks were skipped, and no page errors were reported.
+
+**Backup and restore through the interface.** This used a separate script, not part of the suites.
+
+1. A fresh browser profile with empty storage started a new game and played the guided first cross by clicking:
+   - the first cross gave 48 smooth kernels;
+   - the three F1 ears gave 11, 13 and 9 wrinkled kernels;
+   - the guide then completed, Teosinte opened and beans unlocked.
+2. The same profile then donated 12 smooth kernels, which finished request 1.
+3. Settings → "Download save backup" exported a `SKSAVE1.` file.
+4. A second fresh profile, with 0 storage keys, used "Restore backup from file" → "Restore as a new profile", then reloaded.
+
+**Comparison.** All 23 saved-state fields were compared key by key, right after the restore and again after the reload. Both comparisons found **0 differences**. The fields cover:
+- the plots;
+- the 7 seed lots and their lineage;
+- the 5 plants;
+- the tutorial state, the goal, the requests (request 1 complete with 12 donated) and the unlocks;
+- the Library page and the story card;
+- the RNG state, the simulation ID, the next IDs, the morning and harvest counts, and the settings.
+
+The only difference is the browser-storage profile key. "Restore as a new profile" creates a new local profile on purpose. The run was repeated once to record those keys, and it also found 0 differences.
+
+**Not covered:** real iPhone or iPad, Safari or WebKit, Android, screen readers, sound, and playtesting with people.
