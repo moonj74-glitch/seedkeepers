@@ -362,3 +362,9 @@ button { transition: background-color .15s, box-shadow .15s, transform .08s; }
   .lot .row { gap: 6px; }
   .lot .row select { max-width: 7.2em; }
 }
+/* v0.1.8: on phones the garden toolbar is an even 2 x 2 grid, with the water count on its own line */
+@media (max-width: 480px) {
+  html:not(.large-text) .toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; }
+  html:not(.large-text) .toolbar > button { width: 100%; }
+  html:not(.large-text) .toolbar > .water { grid-column: 1 / -1; order: 5; text-align: center; }
+}
