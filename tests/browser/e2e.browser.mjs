@@ -18,8 +18,12 @@ const tmp = await mkdtemp(join(tmpdir(), 'sk-e2e-'));
 // ---------------------------------------------------------------- fixtures from real engine play
 const fixtures = {};
 {
-  let r4 = null, r5 = null, end = null, ripe = null;
+  let r4 = null, r5 = null, end = null, ripe = null, ripeBean = null;
   playFullGame(20261025, s => {
+    if (!ripeBean) {
+      const k = s.plots.findIndex(pl => pl && (() => { const p = getPlant(s, pl.plantId); return p.crop === 2 && isRipe(pl, p); })());
+      if (k >= 0 && s.lots.length < 110) ripeBean = { s: structuredClone(s), k };
+    }
     if (!ripe && (s.tutorial === 'complete' || s.tutorial === 'skipped') && s.plots.filter(pl => {
       if (!pl || !pl.pollination || pl.pollination.tutorial) return false;
       const p = getPlant(s, pl.plantId);
@@ -41,6 +45,7 @@ const fixtures = {};
   fixtures.r5 = join(tmp, 'r5.txt'); await writeFile(fixtures.r5, encodeSave(r5));
   fixtures.end = join(tmp, 'end.txt'); await writeFile(fixtures.end, encodeSave(end));
   fixtures.ripe = join(tmp, 'ripe.txt'); await writeFile(fixtures.ripe, encodeSave(ripe));
+  fixtures.ripeBean = join(tmp, 'ripe-bean.txt'); fixtures.ripeBeanPlot = ripeBean.k; await writeFile(fixtures.ripeBean, encodeSave(ripeBean.s));
   fixtures.garbage = join(tmp, 'garbage.txt'); await writeFile(fixtures.garbage, 'hello, this is not a save');
   const code = encodeSave(r4);
   const k = 40;
@@ -896,6 +901,23 @@ await check('seed shelf on a phone: rarer lot actions behind More; focus returns
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Family tree', 'focus returns to the button that opened it');
   assert.equal(await card.locator('details.lot-more').getAttribute('open'), '', 'More stays open');
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('bean harvest reveal shows the seeds themselves, all alike', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await restoreFile(page, fixtures.ripeBean);
+  await btn(page, 'Restore as a new profile').click();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  await closeDialogs(page);
+  await page.locator(`[data-key="plot-${fixtures.ripeBeanPlot}"]`).click();
+  await btn(page, /^Harvest/).first().click();
+  const seeds = page.locator('dialog[open] .kernels').first();
+  assert.match(await seeds.getAttribute('aria-label'), /^\d+ bean seeds, all alike$/);
+  const n = Number((await seeds.getAttribute('aria-label')).split(' ')[0]);
+  assert.equal(await seeds.locator('g.kernel').count(), n, 'one drawing per seed');
   await noErrors(ctx);
   await ctx.close();
 });

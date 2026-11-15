@@ -6,7 +6,7 @@ import { CROP_NAME } from '../core/model.js';
 import { MAX_RAW_CODE_CHARS } from '../save/savecode.js';
 import { h, clear, announce, openDialog, dialogOpen } from './dom.js';
 import { Sound, Reader } from './audio.js';
-import { kernelGrid, portrait, profileIcon, DEFS, plotArt, sceneArt, harvestArt, storyArt, confettiArt } from './art.js';
+import { kernelGrid, portrait, profileIcon, DEFS, plotArt, sceneArt, harvestArt, storyArt, confettiArt, seedGrid } from './art.js';
 import { scenesFor, SCENES, NAMES, SCENE_STATUS, predictionLine } from './story.js';
 import {
   PROFILE_NAMES, plantName, plantOrigin, knowledgeText, LOOK_TEXT, harvestSummary, eventText, goalText,
@@ -267,7 +267,12 @@ function showReveal(results, events) {
           newCornLots.push(...lots);
         }
       }
-    } else if (r.prediction) card.append(h('p', { class: 'small' }, `Your prediction (${predictionWords(r.crop, r.prediction)}) gets checked when these seeds grow. ${OBSERVE_WHEN[r.crop]}`));
+    } else {
+      // Beans and squash: show the seeds themselves, all alike, so "the coats don't show the trait" is visible.
+      const n = s.lots.filter(l => l.batchId === r.batchId).reduce((t, l) => t + lotSize(l), 0);
+      if (n) card.append(h('div', { class: 'kernels', role: 'img', 'aria-label': `${n} ${r.crop === 2 ? 'bean' : 'squash'} seeds, all alike`, svg: seedGrid(r.crop, n) }));
+      if (r.prediction) card.append(h('p', { class: 'small' }, `Your prediction (${predictionWords(r.crop, r.prediction)}) gets checked when these seeds grow. ${OBSERVE_WHEN[r.crop]}`));
+    }
     body.append(card);
   }
   if (newCornLots.length) body.append(h('p', { class: 'next-idea' }, cornNextStep(newCornLots)));

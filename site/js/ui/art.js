@@ -488,3 +488,15 @@ export function helpStepArt(kind) {
   }
   return '';
 }
+
+// Bean or squash seeds from one harvest: all drawn alike, because their coats don't show the trait.
+export function seedGrid(crop, n) {
+  const cols = 12; let out = '';
+  for (let i = 0; i < n; i++) {
+    const x = 4.5 + (i % cols) * 8, y = 5 + Math.floor(i / cols) * 9;
+    out += crop === 2
+      ? `<g class="kernel" style="--i:${i}"><path d="M${x - 3.4} ${y} q0 -3 3 -3.1 q3.6 0 3.8 2.6 q-1.2 .6 -1.4 1.6 q0 1.8 -2.4 1.9 q-3 0 -3 -3z" fill="${C.bean}" stroke="${C.beanEdge}" stroke-width=".55"/><ellipse cx="${x - 1.2}" cy="${y - 1.4}" rx="1" ry=".5" fill="#fff" opacity=".8"/></g>`
+      : `<g class="kernel" style="--i:${i}"><ellipse cx="${x}" cy="${y}" rx="3.4" ry="2.3" fill="#f6efd6" stroke="#c9b48e" stroke-width=".55"/><ellipse cx="${x}" cy="${y}" rx="2.4" ry="1.4" fill="none" stroke="#e6d9b4" stroke-width=".4"/><ellipse cx="${x - 1.2}" cy="${y - .8}" rx=".9" ry=".4" fill="#fff" opacity=".8"/></g>`;
+  }
+  return svg(out, '', `0 0 97 ${Math.ceil(n / cols) * 9 + 2}`);
+}
