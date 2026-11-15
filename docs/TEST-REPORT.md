@@ -146,3 +146,38 @@ No checks were skipped, and no page errors were reported.
 The only difference is the browser-storage profile key. "Restore as a new profile" creates a new local profile on purpose. The run was repeated once to record those keys, and it also found 0 differences.
 
 **Not covered:** real iPhone or iPad, Safari or WebKit, Android, screen readers, sound, and playtesting with people.
+
+## 9. v0.1.8 work in progress (2026-11-15)
+
+**Branch:** `claude/seedkeepers-v0.1.8`, started from the SKv44-tested commit 5c7c0d6.
+
+**Changes:**
+- illustrated crossing steps on the Help page;
+- a shorter seed shelf on phones (rarer actions behind More, and a star toggle for favorites);
+- an even 2 x 2 garden toolbar on phones;
+- bean and squash harvests that draw their seeds;
+- a squash harvest picture that matches the mother's shade.
+
+Rules, save format and security code are unchanged.
+
+**Final run:** game code at commit 40607a6, run in the working checkout. The only other change in the checkout was this documentation. Environment: Linux, Node 22.22.0, headless desktop Chromium 153 through Playwright.
+
+| Suite | Command | Result |
+|---|---|---|
+| Node unit and integration tests | `npm test` | **167 of 167 pass** |
+| Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **5 of 5 pass** |
+| Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **34 of 34 pass** |
+
+**New checks (3):**
+- **Help page:** the step lists for each crop.
+- **Seed shelf on a phone:** More, the star toggle, one action line, and focus coming back after the family tree.
+- **Bean harvest reveal:** one drawing per seed.
+
+**Checked by screenshot only:**
+- the light-fruited squash harvest picture;
+- the phone toolbar layout;
+- the Help drawings in light and dark themes.
+
+**Measured in Chromium at 390px wide:** a finished-game shelf of 28 lots went from an average lot card height of 286px to 199px.
+
+This run did not repeat the SKv44 backup-and-restore comparison for v0.1.8. The save code is unchanged, and the save-runtime and end-to-end backup checks pass. As before, nothing was tested on a real iPhone or iPad, in Safari or WebKit, on Android, with a screen reader, or with players.
