@@ -546,6 +546,7 @@ await check('stale dialog action is refused and changes nothing', async () => {
   await skipGuide(page);
   await btn(page, 'Seeds', true).click();
   await btn(page, /Field starter packet/).click();
+  await page.locator('details.lot-more > summary').first().click(); // rarer lot actions sit behind "More"
   await btn(page, 'Compost', true).click();
   // something else changes the game while the dialog is open (e.g. another input path)
   await page.evaluate(() => { const s = globalThis.__seedkeepers.session; s.dispatch(s.gesture(), { type: 'takeStarter', crop: 1, line: 'recessive' }); });
@@ -838,7 +839,8 @@ await check('family tree: cards with trait badges, readable sentences, no page e
   await page.getByRole('navigation', { name: 'Sections' }).waitFor();
   await closeDialogs(page);
   await btn(page, 'Seeds', true).click();
-  const bred = page.locator('.card').filter({ hasText: /open-pollinated|×/ }).filter({ has: page.getByRole('button', { name: 'Family tree' }) });
+  const bred = page.locator('.card.lot').filter({ hasText: /open-pollinated|×/ });
+  await bred.first().locator('details.lot-more > summary').click();
   await bred.first().getByRole('button', { name: 'Family tree' }).click();
   const dlg = page.getByRole('dialog', { name: 'Family tree' });
   await dlg.waitFor();
@@ -863,6 +865,37 @@ await check('Help page: illustrated step lists for each crop, with written steps
     for (const t of await list.locator('p').allInnerTexts()) assert.ok(t.length > 20, 'each step is written out');
   }
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 1);
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('seed shelf on a phone: rarer lot actions behind More; focus returns after the family tree', async () => {
+  const ctx = await context({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await openPage(ctx, srv.url);
+  await restoreFile(page, fixtures.r4);
+  await btn(page, 'Restore as a new profile').click();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  await closeDialogs(page);
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Seeds' }).tap();
+  const lot = page.locator('.card.lot').first();
+  const row = lot.locator('.row').first();
+  const tops = await row.evaluate(r => [...r.children].filter(c => !(c.tagName === 'DETAILS' && c.open)).map(c => Math.round(c.getBoundingClientRect().top)));
+  assert.equal(new Set(tops).size, 1, `plot picker, Plant and More share one line (${tops})`);
+  const star = lot.getByRole('button', { name: /^Favorite: / });
+  assert.equal(await star.getAttribute('aria-pressed'), 'false');
+  await star.tap();
+  assert.equal(await page.locator('.card.lot').first().getByRole('button', { name: /^Favorite: / }).getAttribute('aria-pressed'), 'true', 'the star is a toggle');
+  assert.equal(await lot.getByRole('button', { name: 'Compost' }).count(), 0, 'Compost is not shown until More is opened');
+  const more = page.locator('.card.lot').first().locator('details.lot-more > summary');
+  assert.ok((await more.boundingBox()).height >= 44, 'More is a 44px target');
+  await more.tap();
+  const card = page.locator('.card.lot').first();
+  for (const n of ['Share Seed Code', 'Family tree', 'Compost']) assert.equal(await card.getByRole('button', { name: n, exact: true }).count(), 1, n);
+  await card.getByRole('button', { name: 'Family tree' }).tap();
+  await page.getByRole('dialog', { name: 'Family tree' }).waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Family tree', 'focus returns to the button that opened it');
+  assert.equal(await card.locator('details.lot-more').getAttribute('open'), '', 'More stays open');
   await noErrors(ctx);
   await ctx.close();
 });

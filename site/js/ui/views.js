@@ -367,21 +367,30 @@ export function seedsView(ctx) {
     const sum = lotSummary(s, lot);
     const fav = favRank(s, lot);
     const sel = h('select', { 'aria-label': `Plot for ${sum.title}`, disabled: !empties.length || tut || !s.unlocked[lot.crop - 1] },
-      empties.length ? empties.map(i => h('option', { value: String(i) }, `Plot ${i + 1}`)) : h('option', {}, 'No empty plot'));
+      empties.length ? empties.map(i => h('option', { value: String(i) }, `Plot ${i + 1}`)) : h('option', {}, 'Plots full'));
     list.append(h('article', { class: 'card lot', 'aria-label': sum.title },
       h('div', { class: 'ico', svg: lotIcon(lot) }),
       h('div', {},
-        h('h3', {}, sum.title, ' ', !lot.revealed ? h('span', { class: 'badge new' }, 'New') : null, fav ? h('span', { class: 'badge' }, '★') : null),
+        // The favorite star sits beside the name (a toggle with a steady name), so the action row fits one line on a phone.
+        h('div', { class: 'lot-head' }, h('h3', {}, sum.title, ' ', !lot.revealed ? h('span', { class: 'badge new' }, 'New') : null),
+          makeButton(ctx, fav ? '★' : '☆', () => ctx.act('toggleFavorite', { batchId: lot.batchId, look: lot.look }), { key: `fav-${lot.batchId}-${lot.look}`, cls: 'fav-toggle', aria: `Favorite: ${sum.title}`, pressed: fav })),
         h('p', { class: 'small' }, `${sum.count} ${sum.count === 1 ? 'seed' : 'seeds'} · ${sum.look.long}`),
         h('p', { class: 'small' }, `${sum.origin} · ${sum.knowledge}`),
         lot.tutorial ? h('p', { class: 'small muted' }, 'From the guided example.') : null,
         !s.unlocked[lot.crop - 1] ? h('p', { class: 'small' }, `${CROP_NAME[lot.crop]} is not unlocked yet, so this can't be planted yet.`) : null,
         h('div', { class: 'row' }, sel,
           makeButton(ctx, 'Plant', () => ctx.act('plant', { plot: Number(sel.value), batchId: lot.batchId, look: lot.look }, { sound: 'plant', grew: Number(sel.value) }), { key: `lot-plant-${lot.batchId}-${lot.look}`, disabled: !empties.length || tut || !s.unlocked[lot.crop - 1] }),
-          makeButton(ctx, fav ? '★ Unfavorite' : '☆ Favorite', () => ctx.act('toggleFavorite', { batchId: lot.batchId, look: lot.look }), { key: `fav-${lot.batchId}-${lot.look}` }),
-          makeButton(ctx, 'Share Seed Code', () => ctx.shareSeed(lot), { key: `share-${lot.batchId}-${lot.look}`, always: true }),
-          makeButton(ctx, 'Family tree', () => ctx.family({ lot }), { key: `ltree-${lot.batchId}-${lot.look}`, always: true }),
-          makeButton(ctx, 'Compost', () => ctx.confirmCompostLot(lot), { cls: 'danger', key: `lcompost-${lot.batchId}-${lot.look}`, disabled: tut })))));
+          // Less frequent actions sit behind "More", so each lot is short on a phone. The open one stays open across
+          // re-renders, so focus can return to the button that was used.
+          (() => {
+            const key = `${lot.batchId}-${lot.look}`;
+            return h('details', { class: 'lot-more', open: ui.lotMore === key, ontoggle: e => { if (e.target.open) ui.lotMore = key; else if (ui.lotMore === key) ui.lotMore = null; } },
+              h('summary', { 'data-key': `more-${key}` }, 'More'),
+              h('div', { class: 'row' },
+                makeButton(ctx, 'Share Seed Code', () => ctx.shareSeed(lot), { key: `share-${key}`, always: true }),
+                makeButton(ctx, 'Family tree', () => ctx.family({ lot }), { key: `ltree-${key}`, always: true }),
+                makeButton(ctx, 'Compost', () => ctx.confirmCompostLot(lot), { cls: 'danger', key: `lcompost-${key}`, disabled: tut })));
+          })()))));
   }
   wrap.append(list);
   if (lots.length > limit) wrap.append(makeButton(ctx, `Show ${Math.min(40, lots.length - limit)} more (${lots.length - limit} not shown)`, () => { ui.shelfLimit = limit + 40; ctx.render(); }, { key: 'shelf-more', always: true }));

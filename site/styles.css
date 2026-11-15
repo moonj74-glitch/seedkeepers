@@ -339,3 +339,26 @@ button { transition: background-color .15s, box-shadow .15s, transform .08s; }
 .help-step-art svg { width: 100%; height: auto; display: block; border-radius: 8px; }
 .help-steps p { margin: 6px 2px 2px; font-size: .92rem; }
 @media (prefers-color-scheme: dark) { .help-steps li { background: #232b20; } .help-steps li::before { background: #2f7428; } }
+/* v0.1.8: less frequent lot actions behind "More" */
+.lot-more { margin-top: 6px; }
+.lot-more > summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; list-style: none; font-size: .95rem; }
+.lot-more > summary::-webkit-details-marker { display: none; }
+.lot-more > summary::after { content: '▾'; margin-left: 6px; font-size: .8em; }
+.lot-more[open] > summary::after { content: '▴'; }
+.lot-more > .row { margin-top: 6px; }
+.lot-head { display: flex; align-items: flex-start; gap: 6px; }
+.lot-head h3 { flex: 1; margin: 0; }
+.fav-toggle { min-width: 44px; min-height: 44px; padding: 0; font-size: 1.35rem; line-height: 1; border-radius: 50%; color: #8a5a00; }
+.fav-toggle[aria-pressed="true"] { background: #fff1c9; border-color: #e0b84a; }
+.lot .row { flex-wrap: wrap; }
+.lot .row select { max-width: 8.5em; }
+.lot-more { margin-top: 0; }
+.lot-more[open] { flex-basis: 100%; }
+@media (prefers-color-scheme: dark) { .fav-toggle { color: #f2cf5b; } .fav-toggle[aria-pressed="true"] { background: #4a3d16; border-color: #a8862a; } }
+.lot .ico { align-self: start; }
+@media (max-width: 480px) {
+  .lot { grid-template-columns: 34px 1fr; gap: 6px; }
+  .lot .ico svg { width: 34px; height: 34px; }
+  .lot .row { gap: 6px; }
+  .lot .row select { max-width: 7.2em; }
+}
