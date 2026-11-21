@@ -181,3 +181,40 @@ Rules, save format and security code are unchanged.
 **Measured in Chromium at 390px wide:** a finished-game shelf of 28 lots went from an average lot card height of 286px to 199px.
 
 This run did not repeat the SKv44 backup-and-restore comparison for v0.1.8. The save code is unchanged, and the save-runtime and end-to-end backup checks pass. As before, nothing was tested on a real iPhone or iPad, in Safari or WebKit, on Android, with a screen reader, or with players.
+
+## 10. v0.1.9 work in progress (2026-11-21, first runs on Windows)
+
+**Branch:** `claude/seedkeepers-v0.1.9`, started from v0.1.8 commit 490c935. **Environment:** Windows 11 PC, Node 26.13.1, Playwright with headless desktop Chromium (playwright build chromium-1255). Other programs were using the CPU at the same time.
+
+**v0.1.8 as received (490c935), on Windows:**
+- Node tests: 167 of 167 pass.
+- Save runtime: 3 of 5 pass. "Progress survives a page reload" opened read-only, and the PIN check after it failed as a result. This was a real bug (DECISIONS 78), fixed in v0.1.9.
+- End to end: 30 of 34 pass on the first run. Three page loads and one phone tap timed out while the CPU was busy, and all four passed on a rerun.
+
+**Changes:** DECISIONS 78 to 83. Rules, save format and security code are unchanged. Moving between the profiles screen, the PIN gate and the game now starts at the top of the page (found when the taller title screen left phones scrolled down).
+
+**Final run on commit f17d0cc:**
+
+| Suite | Command | Result |
+|---|---|---|
+| Node unit and integration tests | `npm test` | **169 of 169 pass** |
+| Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **5 of 5 pass** |
+| Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **35 of 35 pass** |
+
+**New or changed checks:**
+- Node: a reloaded page waits for the old page's lock, while a tab that stays open keeps it.
+- Node: Ellie's open question names only an observed, unresolved, uncrossed plant.
+- Browser: a returning player sees the welcome-back notice, and reopening changes nothing.
+- Browser: the squash-surprise check now also requires the trait reveal to say "Different from its mother".
+- Browser: the first-cross check now waits for the welcome conversation instead of racing it. The conversation took 0.65 to 1.03 s to open, on both v0.1.8 and v0.1.9 code.
+
+**Backup and restore through the interface (SKv44 method).** This used a separate script, not part of the suites.
+1. A fresh browser profile with 0 storage keys started a new game and played the guided first cross by clicking, to morning 7, the guide complete, 7 lots and 5 plants.
+2. Settings, then "Download save backup", exported the save.
+3. A second fresh profile with 0 storage keys used "Restore backup from file", then "Restore as a new profile", then reloaded.
+
+All 23 saved-state fields matched key by key, with **0 differences** right after the restore and **0** after the reload. After the reload, the restored profile was saving normally, not read-only. No page errors occurred.
+
+**Checked by screenshot only:** the title scene at 1280px, and the squash trait reveal at 390px and 1100px.
+
+**Not tested:** real iPhone or iPad, Safari or WebKit, Android, screen readers, sound, and players.
