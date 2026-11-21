@@ -42,6 +42,8 @@ try {
     const b = await open();
     const ro = await b.evaluate(async id => { window.s = SK.make(); return (await s.openProfile(id)).mode; }, id);
     assert.equal(ro, 'readonly');
+    // The timed-out wait for the lock is withdrawn, not left in the queue.
+    assert.deepEqual(await b.evaluate(async () => (await navigator.locks.query()).pending), []);
     await a.evaluate(() => SK.act(s, 'takeStarter', { crop: 1, line: 'dominant' }));
     const t = await b.evaluate(async () => { const r = await s.requestTakeover(); return { r, mode: s.mode, lots: s.state.lots.length }; });
     assert.equal(t.r.ok, true, JSON.stringify(t.r));

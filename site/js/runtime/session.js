@@ -76,8 +76,12 @@ export class GameSession {
     return new Promise(resolve => {
       let settled = false, held = null, timer = null;
       const finish = v => { if (settled) return false; settled = true; if (timer) this.clearTimer(timer); resolve(v); return true; };
-      if (waitMs) timer = this.setTimer(() => finish(null), waitMs);
-      const p = this.locks.request(`seedkeepers:${id}`, { mode: 'exclusive', ifAvailable: !waitMs }, lock => {
+      // When the wait runs out, withdraw the queued request, so it can't sit ahead of a later one from this tab.
+      const abort = waitMs && typeof AbortController !== 'undefined' ? new AbortController() : null;
+      if (waitMs) timer = this.setTimer(() => { if (finish(null) && abort) abort.abort(); }, waitMs);
+      const opts = { mode: 'exclusive', ifAvailable: !waitMs };
+      if (abort) opts.signal = abort.signal;
+      const p = this.locks.request(`seedkeepers:${id}`, opts, lock => {
         if (!lock) { finish(null); return undefined; }
         return new Promise(release => {
           held = { release, idName: id };
