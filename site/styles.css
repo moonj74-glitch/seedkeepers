@@ -164,6 +164,11 @@ progress { display: block; width: min(12em, 100%); height: .9em; margin-top: 4px
 .world .card { background: #fffdf6; }
 .lot .ico { background: #f6efdc; border-radius: 10px; }
 .profiles .profile:hover { border-color: #b8a46a; }
+.trait-card { display: flex; gap: 12px; align-items: flex-start; }
+.trait-art { flex: 0 0 clamp(90px, 28vw, 140px); }
+.trait-art svg { width: 100%; height: auto; display: block; border-radius: 10px; border: 1px solid var(--line); }
+.trait-card h3 { margin: 0 0 4px; }
+.trait-look { font-weight: 600; margin: 4px 0; }
 .title-scene { position: relative; margin: 0; max-width: 640px; }
 .title-scene > div:first-child svg { width: 100%; height: auto; display: block; border-radius: 14px; border: 1px solid var(--line); }
 .title-cast { position: absolute; left: 12px; bottom: -18px; display: flex; gap: 6px; }

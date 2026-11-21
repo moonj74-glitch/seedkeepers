@@ -375,14 +375,22 @@ await check('later progression: squash surprise completes through Next morning',
   await restoreFile(page, fixtures.r5);
   await btn(page, 'Restore as a new profile').click();
   await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  const titles = [];
+  let reveal = '';
   for (let k = 0; k < 2 && (await state(page)).requests[4].status !== 'complete'; k++) {
+    titles.push(...await closeDialogs(page));
     if (await btn(page, 'Water all').isEnabled()) await btn(page, 'Water all').click();
     await btn(page, 'Next morning').click();
+    const d = page.getByRole('dialog', { name: /traits? (is|are) showing/i });
+    if (await d.count()) reveal += await d.textContent();
   }
   const s = await state(page);
   assert.equal(s.requests[4].status, 'complete');
-  const titles = await closeDialogs(page);
+  titles.push(...await closeDialogs(page));
   assert.ok(titles.includes('Request finished: Squash surprise'), titles.join(' | '));
+  // The child's own fruit is revealed with its mother beside it in words.
+  assert.match(reveal, /Different from its mother, Squash \d+ \((dark|light) fruit\)!/);
+  assert.match(reveal, /(Dark|Light) young fruit\./);
   await btn(page, /^Requests/).click();
   await page.getByText(/grew dark young fruit|grew light young fruit|The food bank gets squash/).first().waitFor();
   await noErrors(ctx);

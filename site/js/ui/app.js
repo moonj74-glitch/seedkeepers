@@ -1,8 +1,8 @@
 // Seedkeepers app shell: screens, actions, dialogs, backups, offline and updates.
 import { GameSession, MESSAGES } from '../runtime/session.js';
 import { startImportJob } from '../runtime/import-job.js';
-import { getPlant, lotSize, tutorialActive, LINES, isRipe, needsWater } from '../core/engine.js';
-import { CROP_NAME } from '../core/model.js';
+import { getPlant, lotSize, tutorialActive, LINES, isRipe, needsWater, plotOfPlant } from '../core/engine.js';
+import { CROP_NAME, isRecessiveLook } from '../core/model.js';
 import { MAX_RAW_CODE_CHARS } from '../save/savecode.js';
 import { h, clear, announce, openDialog, dialogOpen } from './dom.js';
 import { Sound, Reader } from './audio.js';
@@ -16,6 +16,7 @@ import {
 import { gardenView, seedsView, requestsView, libraryView, settingsView, helpView } from './views.js';
 
 const VERSION = '0.1.8';
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 
 function safeStorage() {
   try { const ls = globalThis.localStorage; return ls || null; } catch { return null; }
@@ -181,18 +182,54 @@ ctx.nextMorning = () => {
   const parts = [`Morning ${s.morning}.`];
   const paused = ev.filter(e => e.type === 'paused').length;
   if (paused) parts.push(`${paused} ${paused === 1 ? 'plant' : 'plants'} waited for water.`);
+  const shown = ev.filter(e => e.type === 'observed' && getPlant(s, e.plantId) && getPlant(s, e.plantId).crop !== 1);
+  if (shown.length) parts.push(`${shown.length === 1 ? 'A plant shows its' : `${shown.length} plants show their`} trait.`);
   for (const e of ev) {
-    if (e.type === 'observed') { const p = getPlant(s, e.plantId); if (p) parts.push(`${plantName(p)} shows: ${LOOK_TEXT[e.look].long}.`); }
+    if (e.type === 'observed' && !shown.includes(e)) { const p = getPlant(s, e.plantId); if (p) parts.push(`${plantName(p)} shows: ${LOOK_TEXT[e.look].long}.`); }
     if (e.type === 'pollinated' && e.mode === 'open') parts.push(`Plot ${e.plot + 1} was wind-pollinated.`);
     if (e.type === 'pollinated' && e.mode === 'self') parts.push(`Plot ${e.plot + 1} self-pollinated.`);
     if (e.type === 'withered') parts.push(`The taped flower in plot ${e.plot + 1} withered.`);
   }
   for (let i = 0; i < 9; i++) ui.grew.add(i);
   sunrise();
+  if (shown.length) showTraitReveal(shown);
   handleEvents(ev.filter(e => e.type !== 'new-bud'));
   if (ev.some(e => e.type === 'new-bud')) parts.push(LINES.newBud);
   toast(parts.join(' '));
 };
+
+// Beans show their habit at buds and squash their shade on young fruit, mornings after the harvest
+// that made them. That moment gets its own reveal, built only from what the plants now show.
+function showTraitReveal(events) {
+  const s = session.state;
+  const cb = s.profile.settings.colorblind;
+  const cards = events.map(e => {
+    const p = getPlant(s, e.plantId);
+    const k = plotOfPlant(s, p.id);
+    const look = LOOK_TEXT[e.look];
+    const card = h('div', { class: 'card trait-card' });
+    if (k >= 0) card.append(h('div', { class: 'trait-art', svg: plotArt(s.plots[k], p, s, { colorblind: cb }) }));
+    card.append(h('div', {},
+      h('h3', {}, `${k >= 0 ? `Plot ${k + 1}: ` : ''}${plantName(p)}`),
+      h('p', { class: 'small' }, `${cap(plantOrigin(s, p))}.`),
+      h('p', { class: 'trait-look' }, h('span', { 'aria-hidden': 'true' }, `${look.symbol} `), cap(look.long), '.'),
+      p.origin === 'bred' && isRecessiveLook(e.look) ? h('p', { class: 'small' }, 'This look needs two recessive copies, one from each parent.') : null,
+      traitMotherLine(s, p),
+      h('p', { class: 'small' }, `${knowledgeText(p.crop, p)}.`)));
+    return card;
+  });
+  reader.say(events.map(e => `${plantName(getPlant(s, e.plantId))}: ${LOOK_TEXT[e.look].long}.`).join(' '));
+  openDialog({ title: events.length === 1 ? 'A trait is showing' : 'Traits are showing', body: h('div', { class: 'stack' }, cards), wide: true });
+}
+// Squash fruit belongs to its mother, so a child's own fruit is the first time its shade can differ from hers.
+function traitMotherLine(s, p) {
+  if (p.crop !== 3 || p.origin !== 'bred') return null;
+  const m = getPlant(s, p.motherId);
+  if (!m || !m.observed) return null;
+  return h('p', { class: 'small' }, m.look === p.look
+    ? `Same shade as its mother, ${plantName(m)} (${LOOK_TEXT[m.look].label}).`
+    : h('strong', {}, `Different from its mother, ${plantName(m)} (${LOOK_TEXT[m.look].label})!`));
+}
 
 // A brief sunrise wash over the page (skipped under reduced motion; never blocks input).
 function sunrise() {
@@ -379,7 +416,6 @@ ctx.answer = ri => {
 
 ctx.family = ({ plantId, lot }) => {
   const s = session.state;
-  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
   const desc = p => `${plantName(p)}: ${plantOrigin(s, p)}. ${p.observed ? cap(LOOK_TEXT[p.look].long) : 'Trait not seen yet'}. ${knowledgeText(p.crop, p)}.`;
   // A small round badge with the trait symbol ("?" until the trait is seen); the text beside it says the same in words.
   const badge = look => h('span', { class: `tree-badge${look ? ` look-${look}` : ''}`, 'aria-hidden': 'true' }, look ? LOOK_TEXT[look].symbol : '?');
