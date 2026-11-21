@@ -331,6 +331,24 @@ await check('malformed and tampered backups are refused and change nothing', asy
   await ctx.close();
 });
 
+await check('returning player: reopening a garden says what is ready to harvest', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await restoreFile(page, fixtures.ripe);
+  await btn(page, 'Restore as a new profile').click();
+  await closeDialogs(page);
+  const s = await state(page);
+  await page.reload();
+  await page.waitForSelector('main#main');
+  const toast = page.locator('#toasts .toast', { hasText: 'Welcome back' });
+  await toast.waitFor();
+  const text = await toast.textContent();
+  assert.match(text, new RegExp(`Morning ${s.morning}: \\d+ ready to harvest`));
+  assert.equal((await state(page)).morning, s.morning, 'reopening changes nothing');
+  await noErrors(ctx);
+  await ctx.close();
+});
+
 await check('later progression: answer Lupe (request 4) from a restored mid-game save', async () => {
   const ctx = await context();
   const page = await openPage(ctx, srv.url);

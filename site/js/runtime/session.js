@@ -26,8 +26,8 @@ const MAX = Number.MAX_SAFE_INTEGER;
 const bump = n => { if (n >= MAX) throw new Error('runtime counter overflow'); return n + 1; };
 
 export class GameSession {
-  constructor({ storage = null, locks = null, channels = null, now = () => Date.now(), randomBytes, cryptoImpl, setTimer, clearTimer, debounceMs = 800 } = {}) {
-    Object.assign(this, { storage, locks, channels, now, randomBytes, cryptoImpl, debounceMs });
+  constructor({ storage = null, locks = null, channels = null, now = () => Date.now(), randomBytes, cryptoImpl, setTimer, clearTimer, debounceMs = 800, reloadGraceMs = 3000 } = {}) {
+    Object.assign(this, { storage, locks, channels, now, randomBytes, cryptoImpl, debounceMs, reloadGraceMs });
     this.setTimer = setTimer || ((f, ms) => setTimeout(f, ms));
     this.clearTimer = clearTimer || (t => clearTimeout(t));
     this.mode = 'none';           // none | persistent | readonly | unsaved
@@ -186,6 +186,9 @@ export class GameSession {
     if (!lock && this.canPersist()) {
       const context = this._context();
       lock = await this._acquire(id);
+      // A reloaded page, or a tab closed just before, can keep the lock for over a second
+      // (measured about 1.3 s in Chromium on Windows). Wait briefly before opening read-only.
+      if (!lock && this.reloadGraceMs && this._contextFresh(context)) lock = await this._acquire(id, this.reloadGraceMs);
       if (!this._contextFresh(context)) { if (lock) lock.release(); return this._staleAuthority(); }
       if (lock) this._lock = lock;
     }

@@ -13,7 +13,7 @@ function env(overrides = {}) {
   const timers = manualTimers();
   const deps = {
     storage: new FakeStorage(), locks: new FakeLocks(), channels: fakeChannels(), now: () => 1700000000000,
-    randomBytes: seededBytes(seedCounter++), cryptoImpl: webcrypto, setTimer: timers.setTimer, clearTimer: timers.clearTimer,
+    randomBytes: seededBytes(seedCounter++), cryptoImpl: webcrypto, setTimer: timers.setTimer, clearTimer: timers.clearTimer, reloadGraceMs: 0,
     ...overrides,
   };
   return { deps, timers, make: (extra = {}) => new GameSession({ ...deps, randomBytes: seededBytes(seedCounter++), ...extra }) };
@@ -312,6 +312,26 @@ test('a garbled save stops further writes and keeps export available', async () 
   assert.equal(s.notice, MESSAGES.blocked);
   assert.equal(s.flush().status, 'blocked');
   assert.equal(s.exportSaveCode().ok, true);
+});
+
+test('a reloaded page waits briefly for the old page to let go, then opens with saving on', async () => {
+  const { make, timers } = env();
+  const a = make();
+  await a.newProfile();
+  act(a, 'skipTutorial');
+  a.flush();
+  const b = make({ reloadGraceMs: 1500 });
+  const opening = b.openProfile(a.profileId);
+  await tick();
+  a._releaseLock(); // the old page goes away a moment later
+  assert.equal((await opening).mode, 'persistent');
+  // A tab that really stays open still leaves the newcomer read-only once the wait ends.
+  const c = make({ reloadGraceMs: 1500 });
+  const waiting = c.openProfile(b.profileId);
+  await tick();
+  timers.runAll();
+  assert.equal((await waiting).mode, 'readonly');
+  assert.equal(b.mode, 'persistent');
 });
 
 test('second tab is read-only; takeover saves, releases, reacquires and reloads', async () => {

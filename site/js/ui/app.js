@@ -1,7 +1,7 @@
 // Seedkeepers app shell: screens, actions, dialogs, backups, offline and updates.
 import { GameSession, MESSAGES } from '../runtime/session.js';
 import { startImportJob } from '../runtime/import-job.js';
-import { getPlant, lotSize, tutorialActive, LINES } from '../core/engine.js';
+import { getPlant, lotSize, tutorialActive, LINES, isRipe, needsWater } from '../core/engine.js';
 import { CROP_NAME } from '../core/model.js';
 import { MAX_RAW_CODE_CHARS } from '../save/savecode.js';
 import { h, clear, announce, openDialog, dialogOpen } from './dom.js';
@@ -749,8 +749,8 @@ ctx.render = render;
 
 function profilesScreen() {
   const wrap = h('main', { id: 'main', class: 'stack', tabindex: '-1' });
-  wrap.append(h('h1', {}, 'Seedkeepers ', h('span', { class: 'badge test' }, 'Test candidate')),
-    h('p', {}, 'Grow corn, beans and squash. Make crosses, predict, and find out what was hiding in the seeds.'), heroRow());
+  wrap.append(h('h1', {}, 'Seedkeepers ', h('span', { class: 'badge test' }, 'Test candidate')), titleScene(),
+    h('p', {}, 'Grow corn, beans and squash with Doña Lupe and Ellie. Make crosses, predict, and find out what was hiding in the seeds.'), heroRow());
   const persist = session.canPersist();
   if (!persist) wrap.append(h('div', { class: 'notice', role: 'status' }, MESSAGES.notSaving));
   const list = session.list();
@@ -778,6 +778,15 @@ function profilesScreen() {
     h('button', { type: 'button', 'data-key': 'restore-paste', onclick: () => ctx.pasteCode() }, 'Paste a Save Code')));
   wrap.append(h('p', { class: 'small muted' }, 'Progress is kept only in this browser. Download backups from Settings to keep them safe. No accounts, ads or tracking.'));
   return wrap;
+}
+
+// The seed library garden with both characters waiting at the gate: a first look at who you'll play with.
+function titleScene() {
+  return h('figure', { class: 'title-scene' },
+    h('div', { svg: sceneArt({ label: 'The seed library garden: a little library shed, a fence and new rows of plants' }) }),
+    h('div', { class: 'title-cast' },
+      h('div', { class: 'who', svg: portrait('lupe', 'Doña Lupe Navarro, seed librarian') }),
+      h('div', { class: 'who', svg: portrait('ellie', 'Ellie Begay') })));
 }
 
 function heroRow() {
@@ -815,9 +824,18 @@ function newProfileDialog() {
   });
 }
 
+// A returning player sees what is waiting in the garden. Built only from what the garden shows.
+function welcomeBack(s) {
+  if (!s || s.morning === 0 || s.security.kind === 'pin') return null;
+  const ripe = s.plots.filter(p => p && isRipe(p, getPlant(s, p.plantId))).length;
+  const dry = s.plots.filter(p => p && needsWater(s, p, getPlant(s, p.plantId))).length;
+  const bits = [ripe ? `${ripe} ready to harvest` : null, dry ? `${dry} could use water` : null].filter(Boolean);
+  return `Welcome back to the garden. Morning ${s.morning}${bits.length ? `: ${bits.join(', ')}` : ''}.`;
+}
+
 async function openProfile(id) {
   const r = await session.openProfile(id);
-  if (r.ok) { ui.view = 'garden'; ui.plot = null; render(); if (r.mode === 'readonly') toast(MESSAGES.readOnly); return; }
+  if (r.ok) { ui.view = 'garden'; ui.plot = null; render(); toast(r.mode === 'readonly' ? MESSAGES.readOnly : welcomeBack(session.state)); return; }
   if (r.code === 'needs-recovery') {
     const body = h('div', { class: 'stack' }, h('p', {}, r.error), h('p', {}, 'The damaged copy will be set aside, not deleted.'));
     const pin = r.protected ? pinInput('recovery-pin', 'Enter this profile\'s current PIN to recover it') : [];
