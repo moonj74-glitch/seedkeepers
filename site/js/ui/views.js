@@ -443,7 +443,10 @@ function requestCard(ctx, r, i) {
 
 export function libraryView(ctx) {
   const s = ctx.session.state;
-  const wrap = h('div', { class: 'stack' }, h('h1', {}, 'Library'), h('p', {}, 'Nine optional discovery pages, three for each crop. They open from your own observations and experiments.'));
+  const found = s.library.filter(Boolean).length;
+  const wrap = h('div', { class: 'stack' }, h('h1', {}, 'Library'), h('p', {}, 'Nine optional discovery pages, three for each crop. They open from your own observations and experiments.'),
+    h('p', { class: 'library-progress' }, h('strong', {}, `${found} of 9 pages found`), found === 9 ? ': every page is open.' : '.'),
+    h('progress', { max: 9, value: found, 'aria-hidden': 'true' }));
   for (const crop of CROPS) {
     const pages = h('div', { class: 'pages' });
     LIBRARY.filter(l => l.crop === crop).forEach((page, k) => {
@@ -457,7 +460,7 @@ export function libraryView(ctx) {
           : `Found with ${CROP_NAME[crop]} ${d.plantId}${subject ? '' : ' (older history not kept)'} · ${LOOK_TEXT[d.look].long}.`),
         evidence ? h('p', { class: 'small' }, evidence) : null));
     });
-    wrap.append(h('section', { 'aria-label': `${CROP_NAME[crop]} pages` }, h('h2', {}, `${CROP_NAME[crop]}${s.unlocked[crop - 1] ? '' : ' (locked)'}`), pages));
+    wrap.append(h('section', { 'aria-label': `${CROP_NAME[crop]} pages` }, h('h2', {}, `${CROP_NAME[crop]}${s.unlocked[crop - 1] ? ` · ${s.library.slice((crop - 1) * 3, crop * 3).filter(Boolean).length} of 3` : ' (locked)'}`), pages));
   }
   const convo = replayableScenes(s);
   wrap.append(h('h2', {}, 'Conversations'), h('p', { class: 'small muted' }, 'Replay any conversation with Doña Lupe and Ellie that you have reached.'),

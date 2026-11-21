@@ -406,6 +406,8 @@ await check('finished game: Library shows nine pages and three draft story cards
   await btn(page, 'Library', true).click();
   assert.equal(await page.locator('article.page.locked').count(), 0);
   assert.equal(await page.locator('article.page').count(), 12);
+  assert.equal(await page.locator('.library-progress').textContent(), '9 of 9 pages found: every page is open.');
+  await page.getByRole('heading', { name: 'Squash · 3 of 3' }).waitFor();
   await btn(page, 'Read: George Washington Carver').click();
   assert.match(await page.getByRole('dialog').textContent(), /Draft story card: review required/);
   await dialogClose(page);
