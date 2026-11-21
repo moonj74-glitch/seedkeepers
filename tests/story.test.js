@@ -83,6 +83,21 @@ test('request quotes and hints follow the same rules as scenes', () => {
   assert.equal(hintFor(Game.fresh().s, { tutorialOn: true }), null);
 });
 
+test('with nothing urgent, Ellie suggests an open question about a plant whose hidden copy is unknown', () => {
+  const seen = new Set();
+  playFullGame(3, s => {
+    const h = hintFor(s);
+    if (!h || !h.text.startsWith("Here's an open question")) return;
+    const k = Number(h.text.match(/plot (\d+)'s/)[1]) - 1;
+    const p = s.plants.find(x => x.id === s.plots[k].plantId);
+    assert.ok(p.observed && p.possibilities === 3 && !s.plots[k].pollination, h.text);
+    seen.add(p.crop);
+  });
+  // Beans and squash show their look only after they are crossed or flowering, where the bud and flower
+  // hints already speak; in practice the open question is about corn grown from smooth kernels.
+  assert.ok(seen.has(1), `open questions offered for crops ${[...seen]}`);
+});
+
 test('bean habit is never described as climbing or running (SKv40)', async () => {
   const { readFile, readdir } = await import('node:fs/promises');
   const dir = new URL('../site/js/ui/', import.meta.url);

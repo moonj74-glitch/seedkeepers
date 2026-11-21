@@ -186,6 +186,7 @@ await check('first cross: parents named, prediction offered and compared, second
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     await press(btn(page, 'New profile'));
     await press(btn(page, 'Start playing'));
+    await page.getByRole('dialog', { name: 'Welcome to the seed library garden' }).waitFor(); // don't race its opening
     await closeDialogs(page); // the welcome conversation (v0.1.2)
     await press(btn(page, 'Start the guide'));
     const guide = page.locator('#guide-text');

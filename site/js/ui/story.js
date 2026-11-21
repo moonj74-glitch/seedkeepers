@@ -8,6 +8,11 @@ export const SCENE_STATUS = 'Test-candidate dialogue: review required.';
 
 const L = (mood, text) => ({ who: 'lupe', mood, text });
 const E = (mood, text) => ({ who: 'ellie', mood, text });
+const OPEN_QUESTION = {
+  1: ['corn grew from a smooth kernel', 'wrinkled kernels', 'Sweet'],
+  2: ['bean has a stem that keeps growing', 'a stem that stops in flowers', 'Determinate'],
+  3: ['squash has dark young fruit', 'light young fruit', 'Light'],
+};
 
 export const SCENES = {
   intro: {
@@ -221,6 +226,13 @@ export function hintFor(s, { tutorialOn = false } = {}) {
   const thirsty = plots.filter(([pl]) => !ripe(pl) && pl.wateredAt !== s.morning && !(pl.mulched && pl.wateredAt === s.morning - 1)).length;
   if (thirsty && s.waterUsed < 6) return L('smile', `${thirsty} ${thirsty === 1 ? 'plant still needs' : 'plants still need'} water this morning. Unwatered plants just wait.`);
   if (s.lots.length >= 110) return L('thinking', 'The seed shelf is nearly full. Compost lots you no longer need so harvests have room.');
+  // Nothing urgent: suggest an open question from what the player knows (a dominant look, carrier or not unknown).
+  for (const [pl, i] of plots) {
+    const p = plantOf(pl);
+    if (!p.observed || p.possibilities !== 3 || pl.pollination) continue; // 3 = could be AA or Aa; not yet crossed
+    const [what, rec, line] = OPEN_QUESTION[p.crop];
+    return E('thinking', `Here's an open question: plot ${i + 1}'s ${what}, but it might hide a recessive copy. Cross it with a ${line} plant. If any of its offspring show ${rec}, it was a carrier.`);
+  }
   if (plots.length < 9 && s.lots.some(l => s.unlocked[l.crop - 1])) return L('smile', 'There is room in the garden. Plant something from your shelf.');
   return null;
 }

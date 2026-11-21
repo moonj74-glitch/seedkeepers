@@ -15,7 +15,7 @@ import {
 } from './text.js';
 import { gardenView, seedsView, requestsView, libraryView, settingsView, helpView } from './views.js';
 
-const VERSION = '0.1.8';
+const VERSION = '0.1.9';
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 
 function safeStorage() {
@@ -31,7 +31,7 @@ const session = new GameSession({
 
 const ui = {
   view: 'garden', plot: null, shelfCrop: 0, favOnly: false, grew: new Set(), splash: new Set(), offline: 'unknown', update: null,
-  lastActive: Date.now(), autoOpened: false, lastGuide: '', updating: false,
+  lastActive: Date.now(), autoOpened: false, lastGuide: '', updating: false, screen: '',
 };
 const sound = new Sound();
 const reader = new Reader();
@@ -308,7 +308,7 @@ function showReveal(results, events) {
       // Beans and squash: show the seeds themselves, all alike, so "the coats don't show the trait" is visible.
       const n = s.lots.filter(l => l.batchId === r.batchId).reduce((t, l) => t + lotSize(l), 0);
       if (n) card.append(h('div', { class: 'kernels', role: 'img', 'aria-label': `${n} ${r.crop === 2 ? 'bean' : 'squash'} seeds, all alike`, svg: seedGrid(r.crop, n) }));
-      if (r.prediction) card.append(h('p', { class: 'small' }, `Your prediction (${predictionWords(r.crop, r.prediction)}) gets checked when these seeds grow. ${OBSERVE_WHEN[r.crop]}`));
+      if (r.prediction) card.append(h('p', { class: 'small' }, `${r.prediction === 'unsure' ? "You weren't sure what these would show." : `You predicted ${predictionWords(r.crop, r.prediction)}.`} These seeds can't show it yet. ${OBSERVE_WHEN[r.crop]} Plant some to find out.`));
     }
     body.append(card);
   }
@@ -756,8 +756,11 @@ function render() {
   const fromPanel = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#plot-panel'));
   clear(app);
   applySettings();
-  if (!session.state) app.append(profilesScreen());
-  else if (session.locked) app.append(pinGate());
+  // Moving between the profiles screen, the PIN gate and the game starts at the top, not at the old scroll position.
+  const screen = !session.state ? 'profiles' : session.locked ? 'pin' : 'game';
+  if (screen !== ui.screen) { ui.screen = screen; window.scrollTo(0, 0); }
+  if (screen === 'profiles') app.append(profilesScreen());
+  else if (screen === 'pin') app.append(pinGate());
   else {
     app.append(header(), notices(), tabs());
     const main = h('main', { id: 'main', tabindex: '-1' });
