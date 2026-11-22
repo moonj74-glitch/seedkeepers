@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, checkInvariants } from './helpers.js';
+import { playFullGame } from './bot.js';
 import { lotOrdinals, accurateAnswer } from '../site/js/core/engine.js';
 import {
   tutorialStep, predictionFeedback, predictionWords, firstCrossLesson, hiddenTraitText, nextExperiment,
@@ -215,6 +216,24 @@ test('answer help follows the game\'s strong-evidence rule at its threshold', ()
   for (const [n, kind, strong] of [[10, 'testcross', false], [11, 'testcross', true], [26, 'self', false], [27, 'self', true]]) {
     assert.equal(accurateAnswer({ observed: n, recessives: 0, kind }), strong ? 'strong' : 'inconclusive');
   }
+});
+
+test('answer help says how many more clean offspring would make strong evidence, and when the batch is too small', () => {
+  const a = (observed, kind) => ({ eligible: true, observed, recessives: 0, kind, batchId: 7 });
+  const shelf = left => ({ lots: [{ batchId: 7, groups: [{ count: left, ordinals: [] }] }, { batchId: 8, groups: [{ count: 40, ordinals: [] }] }], plants: [{ batchId: 7, retired: false, observed: false }, { batchId: 7, retired: false, observed: true }] });
+  assert.match(answerHelp(a(10, 'testcross')), / 1 more test-cross offspring with no recessive trait would make it strong evidence\.$/);
+  assert.match(answerHelp(a(4, 'testcross'), shelf(7)), / 7 more test-cross offspring/, 'shelf 7 + 1 growing unobserved is enough');
+  assert.match(answerHelp(a(4, 'testcross'), shelf(5)), /needs 7 more test-cross offspring .* only 6 seeds from this batch are left to grow, so this experiment can't get there\.$/);
+  assert.match(answerHelp(a(10, 'self'), shelf(1)), /needs 17 more selfed offspring .* only 2 seeds .* Next time, a test cross gets there sooner: from a fresh start it needs 11 clean offspring, against 27 for a self-cross\.$/);
+  assert.doesNotMatch(answerHelp(a(11, 'testcross'), shelf(0)), /more|can't get there/);
+  assert.doesNotMatch(answerHelp(a(27, 'self'), shelf(0)), /more|can't get there/);
+  // A played game (bot seed 6) reaches Lupe's label with 6 clean test-cross offspring and enough beans left.
+  let seen = null;
+  playFullGame(6, s => {
+    const at = s.requests[3].attempt;
+    if (!seen && at && at.eligible && at.observed === 6 && at.recessives === 0) seen = answerHelp(at, s);
+  });
+  assert.match(seen, /about 1 time in 64\. .* 5 more test-cross offspring with no recessive trait would make it strong evidence\.$/);
 });
 
 test('skipping the guide still gets a hand-off, pointing to a mystery jar', () => {

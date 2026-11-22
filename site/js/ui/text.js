@@ -257,12 +257,29 @@ export function nextExperiment(s) {
   };
 }
 
+// Seeds from this batch whose look hasn't been seen yet: still on the shelf, or growing unobserved.
+function batchSeedsLeft(s, batchId) {
+  const shelf = s.lots.filter(l => l.batchId === batchId).reduce((n, l) => n + lotSize(l), 0);
+  return shelf + s.plants.filter(p => p.batchId === batchId && !p.retired && !p.observed).length;
+}
+
 // Help for interpreting a tracked request experiment (requests 2 and 4).
-export function answerHelp(a) {
+export function answerHelp(a, s) {
   if (!a || !a.eligible || !a.observed) return null;
   if (a.recessives > 0) return `${a.recessives} of ${a.observed} showed the recessive trait. A recessive offspring needs a recessive copy from both of its parents, so the tested plant must carry one.`;
-  const n = a.kind === 'testcross' ? a.observed : 0, m = a.kind === 'self' ? a.observed : 0;
-  return `None of these ${a.observed} showed the recessive trait. If the tested plant were a carrier, that would happen ${chance(likelihood(n, m))}. This game calls that strong evidence only when it would happen less than 1 time in 2,000; otherwise the honest answer is that we can't tell yet.`;
+  const self = a.kind === 'self';
+  const n = self ? 0 : a.observed, m = self ? a.observed : 0;
+  const base = `None of these ${a.observed} showed the recessive trait. If the tested plant were a carrier, that would happen ${chance(likelihood(n, m))}. This game calls that strong evidence only when it would happen less than 1 time in 2,000; otherwise the honest answer is that we can't tell yet.`;
+  if (isStrongEvidence(n, m)) return base;
+  let more = 1;
+  while (!isStrongEvidence(n + (self ? 0 : more), m + (self ? more : 0))) more++;
+  const what = self ? 'selfed' : 'test-cross';
+  let next = ` ${more} more ${what} offspring with no recessive trait would make it strong evidence.`;
+  const left = s ? batchSeedsLeft(s, a.batchId) : null;
+  if (left !== null && left < more) {
+    next = ` That needs ${more} more ${what} offspring with no recessive trait, and only ${left} seed${left === 1 ? '' : 's'} from this batch ${left === 1 ? 'is' : 'are'} left to grow, so this experiment can't get there.${self ? ' Next time, a test cross gets there sooner: from a fresh start it needs 11 clean offspring, against 27 for a self-cross.' : ''}`;
+  }
+  return base + next;
 }
 
 export function evidenceText(p) {

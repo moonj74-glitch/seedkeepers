@@ -401,7 +401,7 @@ ctx.answer = ri => {
   const s = session.state;
   openDialog({
     title: ri === 1 ? "Ellie's bet: what did you find?" : "Lupe's label: what did you find?",
-    body: h('div', { class: 'stack' }, h('p', {}, attemptText(s, ri)), answerHelp(s.requests[ri].attempt) ? h('p', { class: 'small' }, answerHelp(s.requests[ri].attempt)) : null, h('p', { class: 'small' }, 'Pick the interpretation the results support so far.')),
+    body: h('div', { class: 'stack' }, h('p', {}, attemptText(s, ri)), answerHelp(s.requests[ri].attempt, s) ? h('p', { class: 'small' }, answerHelp(s.requests[ri].attempt, s)) : null, h('p', { class: 'small' }, 'Pick the interpretation the results support so far.')),
     actions: ANSWERS.map(([value, label]) => ({
       label,
       onClick: () => {

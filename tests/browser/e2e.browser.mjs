@@ -361,6 +361,9 @@ await check('later progression: answer Lupe (request 4) from a restored mid-game
   const a = s.requests[3].attempt;
   const right = a.recessives > 0 ? 'It carries the recessive allele' : "We can't tell yet";
   const wrong = a.recessives > 0 ? "We can't tell yet" : 'It carries the recessive allele';
+  const help = await page.locator('dialog[open]').textContent();
+  if (a.recessives > 0) assert.match(help, /must carry one/);
+  else assert.match(help, /more (test-cross|selfed) offspring/, 'says how far it is to strong evidence');
   await page.locator('dialog[open]').getByRole('button', { name: wrong }).click();
   assert.equal((await state(page)).requests[3].status, 'available', 'inaccurate answer refused');
   await page.locator('dialog[open]').getByRole('button', { name: right }).click();

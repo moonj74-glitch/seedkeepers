@@ -27,7 +27,7 @@ function allText(s) {
   for (const lot of s.lots) out.push(JSON.stringify(lotSummary(s, lot)));
   for (const b of new Set(s.lots.map(l => l.batchId))) out.push(cornNextStep(s.lots.filter(l => l.batchId === b)));
   if (s.goal === 'tutorial') out.push(JSON.stringify(tutorialStep(s)));
-  out.push(JSON.stringify(nextExperiment(s)), answerHelp(s.requests[1].attempt), answerHelp(s.requests[3].attempt));
+  out.push(JSON.stringify(nextExperiment(s)), answerHelp(s.requests[1].attempt, s), answerHelp(s.requests[3].attempt, s));
   out.push(goalText(s));
   out.push(attemptText(s, 1), attemptText(s, 3));
   const hint = hintFor(s);
