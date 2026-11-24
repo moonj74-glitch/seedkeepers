@@ -218,3 +218,13 @@ All 23 saved-state fields matched key by key, with **0 differences** right after
 **Checked by screenshot only:** the title scene at 1280px, and the squash trait reveal at 390px and 1100px.
 
 **Not tested:** real iPhone or iPad, Safari or WebKit, Android, screen readers, sound, and players.
+
+**Run on commit b99421c (2026-11-22/23).** This commit adds DECISIONS 84 to 86. The browser suites ran in the background at night, with no other full suite on the PC; CPU was 54% at the start.
+
+| Suite | Command | Result |
+|---|---|---|
+| Node unit and integration tests | `npm test` | **170 of 170 pass** (run before the last bot-game assertion was added; `learning-loop.test.js` then passed 12 of 12) |
+| Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **5 of 5 pass**, now also checking that no lock request is left pending |
+| Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **35 of 35 pass**, first run, no reruns |
+
+The end-to-end check of Lupe's answer now reads the dialog's help text. Its saved game has a recessive offspring, so the new "N more offspring" sentence is covered by the Node tests, including one played bot game (seed 6, 6 clean test-cross beans, "5 more").
