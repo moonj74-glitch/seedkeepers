@@ -377,7 +377,8 @@ ctx.donate = ri => {
   if (!lots.length) body.append(h('p', {}, `You have no harvested ${R.look} kernels yet.`));
   for (const lot of lots) {
     const id = `don-${lot.batchId}`;
-    const input = h('input', { type: 'number', id, min: '0', max: String(Math.min(lotSize(lot), remaining)), value: '0', inputmode: 'numeric' });
+    const input = h('input', { type: 'number', id, min: '0', max: String(Math.min(lotSize(lot), remaining)), value: '0', inputmode: 'numeric', onfocus: e => e.target.select() });
+    // Selecting on focus means typing "12" replaces the 0 instead of making "120" (found by the keyboard-only check).
     inputs.push([lot, input]);
     body.append(h('label', { for: id }, `${lotTitle(s, lot)} (${lotSize(lot)} on hand)`, input));
   }

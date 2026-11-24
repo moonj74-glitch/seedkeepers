@@ -616,6 +616,59 @@ await check('keyboard: arrow keys move between plots, dialogs close with Escape 
   await ctx.close();
 });
 
+await check('keyboard only: new profile, the whole guide and a finished request with Tab, Enter and Escape', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  const focused = () => page.evaluate(() => { const e = document.activeElement; return e ? `${e.tagName} ${(e.getAttribute('aria-label') || e.textContent || '').trim()}` : ''; });
+  // Presses Tab until the focused control's name matches, then Enter. Fails if it can't be reached.
+  async function press(re) {
+    for (let k = 0; k < 150; k++) {
+      await page.keyboard.press('Tab');
+      if (re.test((await focused()).replace(/^\w+ /, ''))) { await page.keyboard.press('Enter'); return; }
+    }
+    throw new Error(`not reachable with Tab: ${re}`);
+  }
+  async function escapeAll() {
+    for (let k = 0; k < 12; k++) {
+      await page.waitForTimeout(250);
+      if (!await page.locator('dialog[open]').count()) return;
+      await page.keyboard.press('Escape');
+    }
+  }
+  await press(/^New profile$/);
+  await press(/^Start playing$/);
+  await page.getByRole('dialog', { name: 'Welcome to the seed library garden' }).waitFor();
+  await escapeAll();
+  await press(/^Start the guide$/);
+  await press(/^Collect pollen from the Field corn/);
+  await press(/^Put Field pollen on the Sweet ear/);
+  for (let k = 0; k < 2; k++) await press(/^Next morning$/);
+  await press(/^Harvest the Sweet ear/);
+  await page.locator('dialog[open]').waitFor();
+  await escapeAll();
+  await press(/^Plant three F1 kernels$/);
+  for (let k = 0; k < 5; k++) await press(/^Next morning$/);
+  await press(/^Harvest all ready/);
+  await page.locator('dialog[open]').waitFor();
+  await escapeAll();
+  const s = await state(page);
+  assert.equal(s.tutorial, 'complete');
+  assert.equal(s.morning, 7);
+  await press(/^Requests/);
+  await press(/^Donate kernels$/);
+  await page.locator('dialog[open]').waitFor();
+  for (let k = 0; k < 30 && !/^INPUT/.test(await focused()); k++) await page.keyboard.press('Tab');
+  await page.keyboard.type('12');
+  for (let k = 0; k < 30 && !/^BUTTON Donate$/.test(await focused()); k++) await page.keyboard.press('Tab');
+  assert.equal(await page.locator('dialog[open] input').first().inputValue(), '12', 'typing replaces the 0 instead of making 120');
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog', { name: 'Request finished: Cornmeal for the food bank' }).waitFor();
+  await escapeAll();
+  assert.equal((await state(page)).requests[0].status, 'complete');
+  await noErrors(ctx);
+  await ctx.close();
+});
+
 await check('accessibility basics: names for every button, labeled images, list view, live announcements', async () => {
   const ctx = await context();
   const page = await openPage(ctx, srv.url);
