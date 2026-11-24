@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, checkInvariants } from './helpers.js';
 import { playFullGame } from './bot.js';
+import { isStrongEvidence, OFFSPRING } from '../site/js/core/model.js';
 import { lotOrdinals, accurateAnswer } from '../site/js/core/engine.js';
 import {
   tutorialStep, predictionFeedback, predictionWords, firstCrossLesson, hiddenTraitText, nextExperiment,
@@ -253,7 +254,11 @@ test('crop, request and Library texts explain the trait, the route and when it s
   assert.match(REQUESTS[4].ask, /until they make young fruit/);
   assert.match(LIBRARY.find(p => p.crop === 2 && p.kind === 'carrier').body, /hidden fin copy alongside its Fin copy/);
   assert.match(LIBRARY.find(p => p.crop === 3 && p.kind === 'recessive').body, /part of the plant that grows it/);
-  assert.match(LIBRARY_HINTS.strong, /self-pollination or test cross/);
+  assert.match(LIBRARY_HINTS.strong, /test cross or self-pollination/);
+  // The hint's numbers follow the game's rule and the seed counts.
+  assert.ok(isStrongEvidence(11, 0) && !isStrongEvidence(10, 0) && isStrongEvidence(0, 27) && !isStrongEvidence(0, 26));
+  assert.ok(OFFSPRING[2] < 27 && OFFSPRING[3] < 27 && OFFSPRING[1] >= 27);
+  assert.match(LIBRARY_HINTS.strong, /at least 11\. A self-pollination needs 27, more seeds than one bean pod or squash holds/);
   assert.equal(eventText({ type: 'unlock', crop: 2 }), 'Beans unlocked! The Seeds page has bean starter packets and explains what beans show.');
 });
 

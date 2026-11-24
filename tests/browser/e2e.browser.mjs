@@ -702,6 +702,13 @@ await check('later corn harvests list the new seeds, give one next idea, and rep
   await btn(page, 'Restore as a new profile').click();
   await page.getByRole('navigation', { name: 'Sections' }).waitFor();
   await closeDialogs(page);
+  const s0 = await state(page);
+  const seen = s0.plots.filter(pl => pl && s0.plants.find(p => p.id === pl.plantId).observed).length;
+  assert.ok(seen > 0);
+  assert.equal(await page.locator('.plot .flag-look').count(), seen, 'every plant whose trait has shown names it in words');
+  assert.match(await page.locator('.plot .flag-look').first().textContent(), /^(● smooth|✱ wrinkled)$/);
+  assert.match(await btn(page, /^Harvest all ready/).first().getAttribute('class'), /primary/, 'ripe plants make harvesting the main action');
+  assert.doesNotMatch(await btn(page, 'Next morning').first().getAttribute('class') || '', /primary/);
   await btn(page, /^Harvest all ready/).first().click();
   const dlg = page.getByRole('dialog', { name: 'Harvest reveal' });
   await dlg.waitFor();

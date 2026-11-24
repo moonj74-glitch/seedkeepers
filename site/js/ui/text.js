@@ -349,7 +349,7 @@ export const LIBRARY = [
 export const LIBRARY_HINTS = {
   recessive: 'Find this by seeing the recessive trait in seeds or plants you bred.',
   carrier: 'Find this by showing, with your own crosses, that a dominant-looking plant carries a recessive copy.',
-  strong: 'Find this with many offspring from a self-pollination or test cross of one dominant-looking parent whose genotype is still unknown, and no recessive trait among them.',
+  strong: 'Find this with many offspring from a test cross or self-pollination of one dominant-looking parent whose genotype is still unknown, and no recessive trait among them. A test cross needs at least 11. A self-pollination needs 27, more seeds than one bean pod or squash holds, so for those use a test cross.',
 };
 
 export const STORIES = [
