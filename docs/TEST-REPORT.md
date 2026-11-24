@@ -227,4 +227,6 @@ All 23 saved-state fields matched key by key, with **0 differences** right after
 | Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **5 of 5 pass**, now also checking that no lock request is left pending |
 | Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **35 of 35 pass**, first run, no reruns |
 
+**Commits 918c746 and be891c9 (2026-11-24, DECISIONS 87 to 91).** `npm test`: **170 of 170 pass** on be891c9. Browser: the two new or changed checks passed on their own ("later corn harvests…", which now also checks trait words on plots and the harvest-first button, and the new "keyboard only…" playthrough). The full phase2 and e2e suites have **not** been rerun on these commits: three other projects' browser suites were running and CPU was at 91%.
+
 The end-to-end check of Lupe's answer now reads the dialog's help text. Its saved game has a recessive offspring, so the new "N more offspring" sentence is covered by the Node tests, including one played bot game (seed 6, 6 clean test-cross beans, "5 more").
