@@ -15,7 +15,7 @@ import {
 } from './text.js';
 import { gardenView, seedsView, requestsView, libraryView, settingsView, helpView } from './views.js';
 
-const VERSION = '0.1.9';
+const VERSION = '0.1.10';
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 
 function safeStorage() {

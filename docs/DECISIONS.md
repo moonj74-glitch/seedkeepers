@@ -135,3 +135,7 @@ These are the places where SKv40 left room and the code had to choose. Each one 
     - **A next suggestion:** test a ready plant, continue an open test, plant from a lot, or try another crop's question.
 
     Only existing mechanics, lines and claims are used. There is no new story or cultural content, and no new scientific statement. Nothing is saved: the chosen crop lives in memory, and every result is rebuilt from the plants' knowledge and evidence and the test parent recorded on lots and pollinations. The save format is unchanged. The hidden-information swap test now covers this card's text.
+
+## v0.1.10 (2026-12-05)
+
+98. **Hints must point at something the game will do.** (Numbered 86 on the cloud branch; renumbered on merge because 86 was already used.) A new test acts on every next-step hint across six full playthroughs and requires the engine to accept the suggested action. It found one case where it didn't: with a full seed shelf, the hint said "Harvest all ready gathers them", and the game refused the harvest. When something is ripe and the shelf holds 119 or 120 of its 120 lots, the hint now says the shelf is full and to compost a lot or two first. It reads only the shelf count, which the player can see. A ripe corn ear can need two shelf spaces (smooth and wrinkled), so the hint speaks from 119, without reading which kernels the ear holds.
