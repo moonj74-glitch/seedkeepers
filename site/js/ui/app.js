@@ -10,7 +10,7 @@ import { kernelGrid, portrait, profileIcon, DEFS, plotArt, sceneArt, harvestArt,
 import { scenesFor, SCENES, NAMES, SCENE_STATUS, predictionLine } from './story.js';
 import {
   PROFILE_NAMES, plantName, plantOrigin, knowledgeText, LOOK_TEXT, harvestSummary, eventText, goalText,
-  ANSWERS, REQUESTS, ellieResponse, lupeLabelText, STORIES, STORY_STATUS, lotTitle, lotOrigin, attemptText,
+  ANSWERS, REQUESTS, STORIES, STORY_STATUS, lotTitle, lotOrigin, attemptText,
   predictionWords, predictionFeedback, harvestLesson, firstCrossLesson, hiddenTraitText, nextExperiment, answerHelp, OBSERVE_WHEN, lotSummary, cornNextStep,
 } from './text.js';
 import { gardenView, seedsView, requestsView, libraryView, settingsView, helpView } from './views.js';
@@ -148,7 +148,8 @@ function act(type, args = {}, opts = {}) {
   const r = session.dispatch(token, { type, ...args });
   if (!r.ok) {
     sound.play('error');
-    toast(r.code === 'stale' ? `${r.error} Nothing was changed.` : r.error, 'error');
+    if (r.code === 'capacity') shelfFull(r.error, type);
+    else toast(r.code === 'stale' ? `${r.error} Nothing was changed.` : r.error, 'error');
     render();
     return r;
   }
@@ -165,6 +166,19 @@ function act(type, args = {}, opts = {}) {
   return r;
 }
 ctx.act = act;
+
+// SKv40: when a harvest or gift doesn't fit, offer compost or cancel explicitly; nothing is consumed.
+function shelfFull(message, type) {
+  const what = type === 'partial' ? 'The plants that didn\'t fit were not harvested and lost nothing: they keep waiting without water.'
+    : type === 'harvest' || type === 'harvestAll' ? 'Nothing was harvested and nothing was lost: ripe plants keep waiting without water.'
+      : 'Nothing was added and nothing was lost.';
+  openDialog({
+    title: 'The seed shelf is full',
+    body: h('div', { class: 'stack' }, h('p', {}, message),
+      h('p', { class: 'small' }, `Your shelf holds ${session.state.lots.length} of 120 lots. ${what} Compost lots you no longer need on the Seeds page, then try again.`)),
+    actions: [{ label: 'Open Seeds to compost', primary: true, onClick: () => ctx.go('seeds') }],
+  });
+}
 
 ctx.setSetting = (key, value) => {
   const settings = { ...session.state.profile.settings, [key]: value };
@@ -262,8 +276,9 @@ ctx.harvest = i => { const r = act('harvest', { plot: i }, { sound: 'harvest', q
 ctx.harvestAll = () => {
   const r = act('harvestAll', {}, { sound: 'harvest', quiet: true });
   if (!r.ok) return;
-  if (r.result.message) toast(r.result.message);
   showReveal(r.result.results, r.result.events);
+  // Some plants were skipped for lack of room: the reveal shows what fit, then the same choice.
+  if (r.result.message) shelfFull(r.result.message, 'partial');
 };
 
 function lessonList(pairs) {

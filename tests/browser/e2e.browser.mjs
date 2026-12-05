@@ -397,6 +397,9 @@ await check('later progression: squash surprise completes through Next morning',
   assert.match(reveal, /(Dark|Light) young fruit\./);
   await btn(page, /^Requests/).click();
   await page.getByText(/grew dark young fruit|grew light young fruit|The food bank gets squash/).first().waitFor();
+  const page5 = await page.locator('figure.notebook').textContent();
+  const p = s.requests[4].proof;
+  assert.match(page5, new RegExp(`Ellie's notebook: Squash surprise ★Mother: Squash ${p.motherId}, ${p.motherLook} fruit\\.Her seedling: Squash ${p.plantId}, ${p.childLook} fruit\\.`));
   await noErrors(ctx);
   await ctx.close();
 });
@@ -744,6 +747,32 @@ await check('new features: one-tap corn self-pollination, Help page, shelf sorti
   await btn(page, 'Help', true).click();
   await page.getByRole('heading', { name: 'Crossing squash' }).waitFor();
   await page.getByRole('link', { name: 'Words that help' }).click();
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('full shelf: a harvest that does not fit offers compost or cancel and changes nothing', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await restoreFile(page, fixtures.ripe);
+  await btn(page, 'Restore as a new profile').click();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  await closeDialogs(page);
+  // Fill the shelf in memory only (no save is written while the harvest is refused).
+  await page.evaluate(() => { const s = globalThis.__seedkeepers.session.state; while (s.lots.length < 120) s.lots.push({ ...structuredClone(s.lots[0]), batchId: 900000 + s.lots.length }); });
+  const before = await state(page);
+  await btn(page, /^Harvest all ready/).first().click();
+  const dlg = page.getByRole('dialog', { name: 'The seed shelf is full' });
+  await dlg.waitFor();
+  assert.match(await dlg.textContent(), /120 of 120 lots\. Nothing was harvested and nothing was lost/);
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
+  const after = await state(page);
+  assert.deepEqual(after.plots, before.plots, 'ripe plants untouched');
+  assert.equal(after.lots.length, 120);
+  assert.deepEqual(after.rng, before.rng, 'no random draws used');
+  await btn(page, /^Harvest all ready/).first().click();
+  await page.getByRole('dialog', { name: 'The seed shelf is full' }).getByRole('button', { name: 'Open Seeds to compost' }).click();
+  await page.getByRole('heading', { name: 'Seeds', exact: true }).first().waitFor();
   await noErrors(ctx);
   await ctx.close();
 });

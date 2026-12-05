@@ -108,7 +108,7 @@ export function gardenView(ctx) {
   const wrap = h('div', { class: 'stack' });
   if (tut) wrap.append(guideCard(ctx));
   else wrap.append(nextStepCard(ctx));
-  const ripeCount = s.plots.filter((p, i) => p && isRipe(p, getPlant(s, p.plantId))).length;
+  const ripeCount = s.plots.filter(p => p && isRipe(p, getPlant(s, p.plantId))).length;
   const needing = s.plots.filter(p => p && needsWater(s, p, getPlant(s, p.plantId))).length;
   // Ripe plants make harvesting the main action, unless the guide is pointing at Next morning.
   const harvestFirst = ripeCount > 0 && !(step && step.target === 'next');
@@ -438,7 +438,14 @@ function requestCard(ctx, r, i) {
   } else {
     if (i === 1) body.append(h('p', {}, `Ellie: "${ellieResponse(r.attempt.answer)}"`));
     if (i === 3) body.append(h('p', {}, lupeLabelText(r.attempt.answer)));
-    if (i === 4 && r.proof) body.append(h('p', {}, `Squash ${r.proof.plantId} grew ${r.proof.childLook} young fruit; its mother, Squash ${r.proof.motherId}, grew ${r.proof.motherLook} fruit. The food bank gets squash.`));
+    if (i === 4 && r.proof) {
+      body.append(h('p', {}, `Squash ${r.proof.plantId} grew ${r.proof.childLook} young fruit; its mother, Squash ${r.proof.motherId}, grew ${r.proof.motherLook} fruit. The food bank gets squash.`));
+      // The spec's "notebook page" reward, written from the saved proof only.
+      body.append(h('figure', { class: 'notebook' }, h('figcaption', {}, "Ellie's notebook: Squash surprise ★"),
+        h('p', {}, `Mother: Squash ${r.proof.motherId}, ${r.proof.motherLook} fruit.`),
+        h('p', {}, `Her seedling: Squash ${r.proof.plantId}, ${r.proof.childLook} fruit.`),
+        h('p', {}, 'A squash fruit belongs to its mother, so the seeds inside could not show their own shade. This one had to grow up to show it.')));
+    }
   }
   return h('article', { class: `card req${complete ? ' done' : ''}` }, h('div', { class: 'portrait', svg: portrait(R.who, PORTRAIT_LABEL[R.who], complete ? 'laugh' : quote.mood) }), body);
 }
