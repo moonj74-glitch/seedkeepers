@@ -230,3 +230,11 @@ All 23 saved-state fields matched key by key, with **0 differences** right after
 **Commits 918c746 and be891c9 (2026-11-24, DECISIONS 87 to 91).** `npm test`: **170 of 170 pass** on be891c9. Browser: the two new or changed checks passed on their own ("later corn harvests…", which now also checks trait words on plots and the harvest-first button, and the new "keyboard only…" playthrough). The full phase2 and e2e suites have **not** been rerun on these commits: three other projects' browser suites were running and CPU was at 91%.
 
 The end-to-end check of Lupe's answer now reads the dialog's help text. Its saved game has a recessive offspring, so the new "N more offspring" sentence is covered by the Node tests, including one played bot game (seed 6, 6 clean test-cross beans, "5 more").
+
+**Commit c3534c7 (2026-12-04, GAME DAY v1, DECISIONS 92 to 95).** The GAME DAY audit built and checked the five requests, the nine Library pages, the three draft story cards and four audit fixes. `npm test`: 171 of 171 pass. The changed browser checks ("full shelf…", "keyboard only…", "squash surprise…" with the notebook page) passed on their own. The full browser suites were not rerun.
+
+**Next local commit (2026-12-04, DECISIONS 96 and 97).** Only focused checks ran, as asked; the full suites were not repeated.
+- The Node files `question-board`, `ui-text` (the hidden-information swap now includes the question card), `site`, `learning-loop` and `story` all pass: 33 of 33.
+- The new browser check "finished game: Try another question…" passes.
+- The Playtest Hub's `verify-share-fallback.cjs` passed 5 of 5 against this site's share fallback.
+- Not tested in a browser: the partial-harvest queue fix. It has the same dialog route as the full-shelf check, but no saved game reaches a partial harvest.

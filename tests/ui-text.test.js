@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { playFullGame } from './bot.js';
 import { Game } from './helpers.js';
-import { plotStatus, lotSummary, knowledgeText, tutorialStep, goalText, harvestSummary, evidenceText, attemptText, nextExperiment, answerHelp, cornNextStep } from '../site/js/ui/text.js';
+import { plotStatus, lotSummary, knowledgeText, tutorialStep, goalText, harvestSummary, evidenceText, attemptText, nextExperiment, answerHelp, cornNextStep, questionBoard } from '../site/js/ui/text.js';
 import { DOM, Aa } from '../site/js/core/model.js';
 import { hintFor } from '../site/js/ui/story.js';
 
@@ -28,6 +28,7 @@ function allText(s) {
   for (const b of new Set(s.lots.map(l => l.batchId))) out.push(cornNextStep(s.lots.filter(l => l.batchId === b)));
   if (s.goal === 'tutorial') out.push(JSON.stringify(tutorialStep(s)));
   out.push(JSON.stringify(nextExperiment(s)), answerHelp(s.requests[1].attempt, s), answerHelp(s.requests[3].attempt, s));
+  for (const c of [1, 2, 3]) if (s.unlocked[c - 1]) out.push(JSON.stringify(questionBoard(s, c)));
   out.push(goalText(s));
   out.push(attemptText(s, 1), attemptText(s, 3));
   const hint = hintFor(s);

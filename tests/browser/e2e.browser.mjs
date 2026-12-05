@@ -423,6 +423,24 @@ await check('finished game: Library shows nine pages and three draft story cards
   await ctx.close();
 });
 
+await check('finished game: Try another question picks a crop, lists clues and test results, and suggests a next question', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await restoreFile(page, fixtures.end);
+  await btn(page, 'Restore as a new profile').click();
+  const card = page.locator('.question-board');
+  await card.getByText('Try another question').waitFor();
+  assert.ok((await card.textContent()).includes("Does a smooth corn plant hide a wrinkled (su1) copy?"));
+  await card.locator('[data-key="question-2"]').click();
+  const text = await page.locator('.question-board').textContent();
+  assert.ok(text.includes("Does a bean that keeps growing hide a stops-in-flowers (fin) copy?"));
+  assert.match(text, /What your tests showed/);
+  assert.match(text, /Next (question|step): /);
+  assert.equal(await page.locator('[data-key="question-2"]').getAttribute('aria-pressed'), 'true');
+  await noErrors(ctx);
+  await ctx.close();
+});
+
 await check('damaged save: set aside and recovered from an earlier copy through the interface', async () => {
   const ctx = await context();
   const page = await openPage(ctx, srv.url);

@@ -5,7 +5,7 @@ import { CROP_NAME, STARTER_LINES, bitPair, genotypeLabel, CROPS, sortPair, look
 import {
   plotStatus, plantName, plantOrigin, knowledgeText, LOOK_TEXT, predictionChoices, evidenceText,
   REQUESTS, attemptText, ellieResponse, lupeLabelText, LIBRARY, LIBRARY_HINTS, STORIES, STORY_STATUS,
-  tutorialStep, shelfText, lotSummary, OBSERVE_WHEN, PROFILE_NAMES, PREDICTION_HELP, CROP_INTRO, nextExperiment,
+  tutorialStep, shelfText, lotSummary, OBSERVE_WHEN, PROFILE_NAMES, PREDICTION_HELP, CROP_INTRO, nextExperiment, questionBoard,
 } from './text.js';
 import { plotArt, portrait, packetArt, lotIcon, libraryArt, helpStepArt } from './art.js';
 import { replayableScenes, hintFor, REQUEST_LINES, NAMES } from './story.js';
@@ -101,6 +101,29 @@ function nextCard(ctx, next) {
   return box;
 }
 
+// Optional, after all five requests: the player picks a trait question and tests it with the usual tools.
+function questionCard(ctx) {
+  const s = ctx.session.state;
+  const crops = [1, 2, 3].filter(c => s.unlocked[c - 1]);
+  if (!crops.includes(ctx.ui.question)) ctx.ui.question = crops[0];
+  const b = questionBoard(s, ctx.ui.question);
+  const box = h('details', { class: 'card next-experiment question-board', open: !ctx.ui.questionClosed },
+    h('summary', { 'data-key': 'question-summary' }, h('strong', {}, 'Try another question')),
+    h('p', { class: 'small' }, 'All five requests are done, so this is optional. Pick a question, test a plant with the usual tools, and come back after the harvest to see what it showed.'),
+    h('div', { class: 'row', role: 'group', 'aria-label': 'Choose a question' }, crops.map(c => makeButton(ctx, CROP_NAME[c], () => { ctx.ui.question = c; ctx.render(); }, { pressed: c === ctx.ui.question, key: `question-${c}`, always: true }))),
+    h('p', {}, h('strong', {}, b.ask)),
+    h('h3', {}, 'Clues in your garden'),
+    b.candidates.length ? h('ul', { class: 'small' }, b.candidates.map(c => h('li', {}, c.text, ' ', makeButton(ctx, `Open plot ${c.plot + 1}`, () => { ctx.ui.plot = c.plot; ctx.render(); }, { key: `question-plot-${c.plot}`, always: true }))))
+      : h('p', { class: 'small' }, `No ${CROP_NAME[b.crop].toLowerCase()} in the garden is an open question right now.`),
+    b.lots.length ? h('div', { class: 'small' }, h('p', {}, 'Seeds that could grow one:'), h('ul', {}, b.lots.map(t => h('li', {}, t))),
+      makeButton(ctx, 'Open Seeds', () => ctx.go('seeds'), { key: 'question-seeds', always: true })) : null,
+    h('p', { class: 'small' }, h('strong', {}, 'How to test it: '), b.route),
+    b.tests.length ? h('div', {}, h('h3', {}, 'What your tests showed'), h('ul', { class: 'small' }, b.tests.map(t => h('li', {}, h('strong', {}, `${t.name}: ${t.answer}. `), t.text)))) : null,
+    h('p', { class: 'small' }, h('strong', {}, b.next)));
+  box.addEventListener('toggle', () => { ctx.ui.questionClosed = !box.open; });
+  return box;
+}
+
 export function gardenView(ctx) {
   const s = ctx.session.state;
   const tut = s.tutorial === 'not-started' || tutorialActive(s);
@@ -126,6 +149,7 @@ export function gardenView(ctx) {
   if (!tut) {
     const next = nextExperiment(s);
     if (next) wrap.append(nextCard(ctx, next));
+    if (s.requests.every(r => r.status === 'complete')) wrap.append(questionCard(ctx));
     wrap.append(worldStrip(ctx));
   }
   return wrap;

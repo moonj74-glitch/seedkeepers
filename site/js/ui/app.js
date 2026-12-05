@@ -278,7 +278,7 @@ ctx.harvestAll = () => {
   if (!r.ok) return;
   showReveal(r.result.results, r.result.events);
   // Some plants were skipped for lack of room: the reveal shows what fit, then the same choice.
-  if (r.result.message) shelfFull(r.result.message, 'partial');
+  if (r.result.message) { enqueue(() => shelfFull(r.result.message, 'partial')); setTimeout(drain, 0); }
 };
 
 function lessonList(pairs) {
@@ -524,12 +524,28 @@ ctx.downloadBackup = () => {
 ctx.shareBackup = async () => {
   const r = session.exportSaveCode();
   if (!r.ok) { toast(r.error, 'error'); return; }
-  const file = typeof File !== 'undefined' ? new File([r.code], backupName(), { type: 'text/plain' }) : null;
+  // Carried forward from the tested Playtest Library build (port 47322, seedkeepers-offline-version-be891c9):
+  // if sharing is blocked or missing, offer to keep the backup locally; a cancelled share stays quiet.
+  const activation = session.activation;
   try {
-    if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Seedkeepers backup' }); return; }
-    if (navigator.share) { await navigator.share({ title: 'Seedkeepers backup', text: r.code }); return; }
-  } catch { return; }
-  toast('Sharing is not available here. Use Download or Copy instead.');
+    if (navigator.share) {
+      const file = typeof File !== 'undefined' ? new File([r.code], backupName(), { type: 'text/plain' }) : null;
+      if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'Seedkeepers backup' });
+      else await navigator.share({ title: 'Seedkeepers backup', text: r.code });
+      return;
+    }
+  } catch (error) {
+    if (error?.name === 'AbortError') return;
+  }
+  if (activation !== session.activation || session.locked) return;
+  openDialog({
+    title: 'Sharing unavailable',
+    body: h('p', {}, 'The backup was not shared. You can download a file or copy the Save Code yourself. Keep backups private.'),
+    actions: [
+      { label: 'Download save backup', primary: true, onClick: () => ctx.downloadBackup() },
+      { label: 'Copy Save Code', onClick: async close => { close(); await ctx.copyBackup(); return true; } },
+    ],
+  });
 };
 
 ctx.copyBackup = async () => {
