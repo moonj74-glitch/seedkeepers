@@ -18,6 +18,8 @@ An offline plant-genetics garden game: corn, beans and squash, built to the SKv4
 - **v0.1.8 (in progress on branch `claude/seedkeepers-v0.1.8`):** illustrated step-by-step crossing guides on the Help page; a shorter seed shelf on phones (rarer actions behind More, star favorite); an even phone toolbar; bean and squash harvests draw their seeds; the squash harvest picture matches the mother. Rules and save format are unchanged.
 - **v0.1.9 (in progress on branch `claude/seedkeepers-v0.1.9`):** a fix for reloading opening the game read-only on Windows; a title scene with Doña Lupe and Ellie; a welcome-back notice; a reveal when beans and squash first show their own trait; an "open question" hint from Ellie; honest wording for bean and squash predictions. Rules and save format are unchanged.
 
+- **v0.1.10 (in progress on branch `claude/seedkeepers-dec5`):** a test that acts on every next-step hint across full playthroughs; a fix for the hint that pointed at a harvest a full shelf would refuse; `CLAUDE.md`, `AGENTS.md` and `GPT-CLAUDE-LOG.md` for the shared Claude and GPT workflow. Rules and save format are unchanged.
+
 See `OPENING.md` to run it, and `docs/TEST-REPORT.md` for what has and hasn't been tested.
 
 ## Layout

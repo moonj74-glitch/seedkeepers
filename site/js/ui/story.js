@@ -3,6 +3,8 @@
 // Status: test-candidate copy, review required (same as the story cards). Ellie's lines stay on
 // seeds, genetics, bets and the garden; no cultural or ceremonial material is used for either character.
 
+import { LOT_CAP } from '../core/model.js';
+
 export const NAMES = { lupe: 'Doña Lupe', ellie: 'Ellie' };
 export const SCENE_STATUS = 'Test-candidate dialogue: review required.';
 
@@ -214,6 +216,9 @@ export function hintFor(s, { tutorialOn = false } = {}) {
   const plantOf = pl => s.plants.find(p => p.id === pl.plantId);
   const ripe = pl => { const p = plantOf(pl); const pol = pl.pollination; return p.crop === 1 ? !!pol && pol.ticks === 2 : p.crop === 2 ? pl.age === 5 : !!pol && pol.ticks === 3; };
   const ripeN = plots.filter(([pl]) => ripe(pl)).length;
+  // A ripe corn ear can fill two shelf spaces (smooth and wrinkled). From the visible shelf count only,
+  // say when there may be no room, rather than pointing at a Harvest all ready the game would refuse.
+  if (ripeN && s.lots.length >= LOT_CAP - 1) return L('thinking', `${ripeN === 1 ? 'Something is' : `${ripeN} plants are`} ripe, but the seed shelf is full. Compost a lot or two, then Harvest all ready. Ripe plants wait without water.`);
   if (ripeN) return L('smile', `${ripeN === 1 ? 'Something is' : `${ripeN} plants are`} ripe. Harvest all ready gathers them, and they wait without water.`);
   for (const [pl, i] of plots) {
     const p = plantOf(pl);

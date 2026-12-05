@@ -218,3 +218,22 @@ All 23 saved-state fields matched key by key, with **0 differences** right after
 **Checked by screenshot only:** the title scene at 1280px, and the squash trait reveal at 390px and 1100px.
 
 **Not tested:** real iPhone or iPad, Safari or WebKit, Android, screen readers, sound, and players.
+
+## 11. v0.1.10 (2026-12-05, cloud)
+
+**Branch:** `claude/seedkeepers-dec5`, started from v0.1.9 commit 05cab3c. **Environment:** Linux cloud container, Node 22.23.5.
+
+| Suite | Command | Result |
+|---|---|---|
+| Node unit and integration tests | `npm test` | **172 of 172 pass** |
+| Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **not run** |
+| Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **not run** |
+
+The browser suites were not run because this environment has no browser and blocks browser downloads. Run them on the PC before relying on this build.
+
+**New checks (3, `tests/hints.test.js`):**
+- Every next-step hint in six full playthroughs (seeds 20261025, 1, 2, 3, 11, 12) is acted on against the engine; the suggested action must be accepted. About 4,000 hints were checked: planting, watering, bagging, taping, corn and squash hand-pollination, harvests, the open question and the optional bean cross.
+- A goal is always shown outside the guide, and a hint always shows when something is ripe.
+- With a full shelf and a ripe plant, the hint asks for composting instead of a harvest the game would refuse, and composting as it says makes room (DECISIONS 86).
+
+**Not tested:** anything in a browser, real devices, screen readers, sound and players.
