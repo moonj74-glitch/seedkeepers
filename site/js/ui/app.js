@@ -14,8 +14,11 @@ import {
   predictionWords, predictionFeedback, harvestLesson, firstCrossLesson, hiddenTraitText, nextExperiment, answerHelp, OBSERVE_WHEN, lotSummary, cornNextStep,
 } from './text.js';
 import { gardenView, seedsView, requestsView, libraryView, settingsView, helpView } from './views.js';
+import { GARDEN } from '../edition.js';
 
-const VERSION = '0.1.10';
+const VERSION = '0.1.11';
+const BADGE = GARDEN ? 'Garden beta' : 'Test candidate';
+const GUIDE = GARDEN ? ['guide', 'Garden notes'] : ['ellie', 'Ellie Begay'];
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 
 function safeStorage() {
@@ -75,7 +78,7 @@ document.addEventListener('sk-dialog-closed', () => setTimeout(drain, 0));
 function queueStory(events) {
   const scenes = scenesFor(events, session.state);
   for (const scene of scenes.filter(sc => sc.stage <= 1)) enqueue(() => showScene(scene));
-  for (const e of events) if (e.type === 'story') enqueue(() => showStory(e.story));
+  if (!GARDEN) for (const e of events) if (e.type === 'story') enqueue(() => showStory(e.story)); // garden edition: story cards held for review
   for (const scene of scenes.filter(sc => sc.stage > 1)) enqueue(() => showScene(scene));
   setTimeout(drain, 0);
 }
@@ -102,7 +105,7 @@ function gardenSceneLabel(s) {
   const done = s.requests.map(r => r.status === 'complete');
   const parts = ['The seed library garden'];
   if (done[0]) parts.push('cornmeal jars fill the porch shelf');
-  if (done[1]) parts.push("Ellie's notebook sits on the bench");
+  if (done[1]) parts.push(GARDEN ? 'a notebook sits on the bench' : "Ellie's notebook sits on the bench");
   if (done[2]) parts.push('a festival banner hangs on the fence');
   if (done[3]) parts.push('the bean jar in the window has a new label');
   if (done[4]) parts.push('a crate of squash waits for the food bank');
@@ -287,8 +290,8 @@ function showReveal(results, events) {
       card.append(h('div', { class: 'kernels', role: 'img', 'aria-label': `${r.smooth} smooth and ${r.wrinkled} wrinkled kernels`, svg: kernelGrid([{ look: 'smooth', count: r.smooth }, { look: 'wrinkled', count: r.wrinkled }], r.smooth + r.wrinkled) }));
       const fb = shared === undefined ? predictionFeedback(r, motherLook(r)) : null;
       if (fb) card.append(h('p', { class: 'prediction-result' }, fb));
-      if (fb && r.prediction) {
-        const line = predictionLine(r.prediction === 'unsure' ? 'unsure' : r.prediction === r.outcome ? 'match' : 'miss', r.batchId);
+      const line = fb && r.prediction ? predictionLine(r.prediction === 'unsure' ? 'unsure' : r.prediction === r.outcome ? 'match' : 'miss', r.batchId) : null;
+      if (line) {
         card.append(h('div', { class: 'mini-line' }, h('div', { class: 'mini-who', svg: portrait(line.who, NAMES[line.who], line.mood) }), h('p', {}, `${NAMES[line.who]}: "${line.text}"`)));
       }
       if (firstCross) card.append(lessonList(firstCrossLesson(r)));
@@ -316,14 +319,14 @@ function showReveal(results, events) {
   if (finished) {
     const w = results.reduce((n, r) => n + r.wrinkled, 0), t = results.reduce((n, r) => n + r.smooth + r.wrinkled, 0);
     const fb = shared ? predictionFeedback({ crop: 1, prediction: shared, outcome: w === 0 ? 'allDominant' : w === t ? 'allRecessive' : 'mixed' }, 'smooth', 'the ears show') : null;
-    body.append(h('div', { class: 'card guide' }, h('div', { class: 'who', svg: portrait('ellie', 'Ellie Begay') }),
+    body.append(h('div', { class: 'card guide' }, h('div', { class: 'who', svg: portrait(...GUIDE) }),
       h('div', {}, h('h3', {}, 'It was hiding!'),
         hiddenTraitText(w, t).map(text => h('p', {}, text)),
         fb ? h('p', { class: 'prediction-result' }, fb) : null,
         h('p', { class: 'small' }, LINES.guided))));
     const next = nextExperiment(s);
     if (next) body.append(h('div', { class: 'card' }, h('h3', {}, next.title.replace('Next experiment', 'Try next')), next.lines.map(l => h('p', { class: 'small' }, l)),
-      h('p', { class: 'small muted' }, 'These steps stay in the Garden until you finish Ellie\'s bet.')));
+      h('p', { class: 'small muted' }, GARDEN ? 'These steps stay in the Garden until you finish request 2.' : 'These steps stay in the Garden until you finish Ellie\'s bet.')));
   }
   // One line per distinct message, skipping any the cards above already say (e.g. "Strong evidence, not proof.").
   const evText = [...new Set(events.map(eventText).filter(Boolean))].filter(t => !body.textContent.includes(t));
@@ -400,7 +403,7 @@ ctx.answer = ri => {
   const token = session.gesture();
   const s = session.state;
   openDialog({
-    title: ri === 1 ? "Ellie's bet: what did you find?" : "Lupe's label: what did you find?",
+    title: GARDEN ? `Request ${ri + 1}: what did you find?` : ri === 1 ? "Ellie's bet: what did you find?" : "Lupe's label: what did you find?",
     body: h('div', { class: 'stack' }, h('p', {}, attemptText(s, ri)), answerHelp(s.requests[ri].attempt) ? h('p', { class: 'small' }, answerHelp(s.requests[ri].attempt)) : null, h('p', { class: 'small' }, 'Pick the interpretation the results support so far.')),
     actions: ANSWERS.map(([value, label]) => ({
       label,
@@ -675,7 +678,7 @@ function header() {
   const status = !s ? '' : session.mode === 'readonly' ? 'Read-only tab' : session.mode === 'unsaved' ? 'Not saving' :
     session.writeStatus === 'idle' ? (session.dirty ? 'Saving soon…' : 'Saved') : 'Not saved';
   const bar = h('header', { class: 'topbar' },
-    h('p', { class: 'brand' }, 'Seedkeepers ', h('span', { class: 'badge test' }, 'Test candidate')),
+    h('p', { class: 'brand' }, 'Seedkeepers ', h('span', { class: 'badge test' }, BADGE)),
     s ? h('span', { class: 'status day' }, h('span', { class: 'sun', 'aria-hidden': 'true' }, '☀'), `${PROFILE_NAMES[s.profile.labelPreset - 1]} · Morning ${s.morning}`) : null,
     s ? h('span', { class: 'status', 'aria-label': `Save status: ${status}` }, status) : null,
     h('span', { class: 'spacer' }),
@@ -788,8 +791,9 @@ ctx.render = render;
 
 function profilesScreen() {
   const wrap = h('main', { id: 'main', class: 'stack', tabindex: '-1' });
-  wrap.append(h('h1', {}, 'Seedkeepers ', h('span', { class: 'badge test' }, 'Test candidate')), titleScene(),
-    h('p', {}, 'Grow corn, beans and squash with Doña Lupe and Ellie. Make crosses, predict, and find out what was hiding in the seeds.'), heroRow());
+  wrap.append(h('h1', {}, 'Seedkeepers ', h('span', { class: 'badge test' }, BADGE)), titleScene(),
+    h('p', {}, GARDEN ? 'Grow corn, beans and squash. Make crosses, predict, and find out what was hiding in the seeds.'
+      : 'Grow corn, beans and squash with Doña Lupe and Ellie. Make crosses, predict, and find out what was hiding in the seeds.'), heroRow());
   const persist = session.canPersist();
   if (!persist) wrap.append(h('div', { class: 'notice', role: 'status' }, MESSAGES.notSaving));
   const list = session.list();
@@ -823,7 +827,7 @@ function profilesScreen() {
 function titleScene() {
   return h('figure', { class: 'title-scene' },
     h('div', { svg: sceneArt({ label: 'The seed library garden: a little library shed, a fence and new rows of plants' }) }),
-    h('div', { class: 'title-cast' },
+    GARDEN ? null : h('div', { class: 'title-cast' },
       h('div', { class: 'who', svg: portrait('lupe', 'Doña Lupe Navarro, seed librarian') }),
       h('div', { class: 'who', svg: portrait('ellie', 'Ellie Begay') })));
 }
@@ -855,7 +859,7 @@ function newProfileDialog() {
       if (!r.ok) { toast(r.error, 'error'); return true; }
       ui.view = 'garden'; ui.plot = null;
       if (r.mode === 'unsaved') toast(MESSAGES.notSaving);
-      if (session.state.tutorial === 'not-started') enqueue(() => showScene(SCENES.intro));
+      if (session.state.tutorial === 'not-started' && !GARDEN) enqueue(() => showScene(SCENES.intro));
       render();
       setTimeout(drain, 0);
       return undefined;

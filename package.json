@@ -1,6 +1,6 @@
 {
   "name": "seedkeepers",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "private": true,
   "description": "Seedkeepers: an offline plant-genetics garden game (test candidate, unreleased).",
   "type": "module",
@@ -8,6 +8,7 @@
     "test": "node --test --test-reporter=spec tests/*.test.js",
     "test:browser": "node tests/browser/phase2.browser.mjs && node tests/browser/e2e.browser.mjs",
     "build": "node scripts/build.mjs",
-    "build:icons": "node scripts/build.mjs --icons"
+    "build:icons": "node scripts/build.mjs --icons",
+    "build:garden": "node scripts/build.mjs --edition garden"
   }
 }

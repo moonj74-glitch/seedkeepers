@@ -4,8 +4,9 @@
 // seeds, genetics, bets and the garden; no cultural or ceremonial material is used for either character.
 
 import { LOT_CAP } from '../core/model.js';
+import { GARDEN } from '../edition.js';
 
-export const NAMES = { lupe: 'Doña Lupe', ellie: 'Ellie' };
+export const NAMES = { lupe: 'Doña Lupe', ellie: 'Ellie', guide: 'Garden notes' };
 export const SCENE_STATUS = 'Test-candidate dialogue: review required.';
 
 const L = (mood, text) => ({ who: 'lupe', mood, text });
@@ -144,12 +145,14 @@ export const PREDICTION_LINES = {
 
 // Deterministic variety: the same harvest always shows the same line.
 export function predictionLine(kind, seed) {
+  if (GARDEN) return null; // garden edition: no character reactions
   const list = PREDICTION_LINES[kind];
   return list[Math.abs(seed) % list.length];
 }
 
 // Scenes for one batch of engine events, in the order they should play.
 export function scenesFor(events, state) {
+  if (GARDEN) return []; // garden edition: scenes are held for review
   const out = [];
   const reactions = [];
   const guideBatch = events.some(x => x.type === 'tutorial');
@@ -188,6 +191,7 @@ export function allScenes() {
 
 // Conversations the player has reached, worked out from saved progress only (for replay in the Library).
 export function replayableScenes(state) {
+  if (GARDEN) return [];
   const out = [SCENES.intro];
   if (state.tutorial === 'complete') out.push(SCENES.guideEnd);
   if (state.tutorial === 'skipped') out.push(SCENES.guideSkipped);
@@ -210,7 +214,13 @@ export const REQUEST_LINES = [
 ];
 
 // The single most useful nudge right now, in a character's voice. Uses only what the player can see.
-export function hintFor(s, { tutorialOn = false } = {}) {
+export function hintFor(s, opts = {}) {
+  const hint = hintVoiced(s, opts);
+  // Garden edition: the same hint text in a neutral voice (every hint is about plots, water or the shelf).
+  return hint && GARDEN ? { ...hint, who: 'guide' } : hint;
+}
+
+function hintVoiced(s, { tutorialOn = false } = {}) {
   if (tutorialOn) return null;
   const plots = s.plots.map((pl, i) => [pl, i]).filter(([pl]) => pl);
   const plantOf = pl => s.plants.find(p => p.id === pl.plantId);

@@ -2,6 +2,28 @@
 
 Newest entry first. Each entry: date, who, branch and commit, what changed, what's next, what's needed.
 
+## 2026-12-08, Claude Code (cloud), branch `claude/seedkeepers-beta-dec8`
+
+**Started from:** `claude/seedkeepers-dec5` at 06c75ac (v0.1.10), the newest branch. It already holds all earlier work; the two older side branches (`feature/first-cross-clarity`, `claude/seedkeepers-corn-next-step`) were merged or adapted in v0.1.6, so nothing was left to reconcile. Job: GPT's "Six Projects to Finish for Public Playtesting", item 4.
+
+**Changed (v0.1.11):**
+- **Garden edition** for public beta testing: `npm run build:garden` builds a copy in `dist/garden-beta/` with no characters, scenes or story cards and a neutral "Garden notes" voice. Nothing was deleted; `site/` stays the full edition. Rules and saves are byte-identical between the two (DECISIONS 87, 88).
+- Squash shade wording in About, after a science check (DECISIONS 89). The full check, with sources, is in `REVIEW-FOR-GPT.md`.
+- Phone text fields are 16px or more, so iPhone Safari doesn't zoom when pasting a backup code (DECISIONS 90).
+- New tests: `tests/edition.test.js` and `tests/fake-dom.js` (DECISIONS 91), and one phone CSS check.
+
+**Test results:** `npm test` 178 of 178 pass (172 before, plus 6 new). The browser suites were not run, because this environment can't install a browser. Run `npm run test:browser` on the PC, then serve `dist/garden-beta` and play it once.
+
+**Next:** GPT reviews `REVIEW-FOR-GPT.md`. Then a PC browser run, an iPhone run of the garden beta, and a new-player playtest.
+
+**For GPT to weigh in on:** the four questions in `REVIEW-FOR-GPT.md` section 3 (Water all and mulch; the open-question hint; the garden voice; the garden request titles).
+
+**Needs Jason:**
+- Merging (`main` is at v0.1.5).
+- Which edition goes to public testers (the garden beta is the one that respects the holds).
+- Where to host it (Netlify per `OPENING.md`) and a real-phone playtest.
+- Starting the cultural and story reviews in `REVIEW-FOR-GPT.md` section 2.
+
 ## 2026-12-05, Claude Code (cloud), branch `claude/seedkeepers-dec5`
 
 **Started from:** `claude/seedkeepers-v0.1.9` at 05cab3c (Nov 21). No handoff file was in the repo; state and rules came from README, DECISIONS, TEST-REPORT and the code.

@@ -2,12 +2,13 @@
 
 Seedkeepers is an offline plant-genetics garden game (corn, beans, squash) for the browser, built to the SKv40 specification. Static HTML, CSS and JavaScript in `site/`; no dependencies. Owner: Jason Moon. Repo: moonj74-glitch/seedkeepers (private).
 
-## Current state (2026-12-05)
+## Current state (2026-12-08)
 
-- Newest work: branch `claude/seedkeepers-dec5` (v0.1.10), built on `claude/seedkeepers-v0.1.9`.
+- Newest work: branch `claude/seedkeepers-beta-dec8` (v0.1.11), built on `claude/seedkeepers-dec5` (v0.1.10).
+- Two editions from one source: `site/` is the full test candidate; `npm run build:garden` makes the garden beta in `dist/garden-beta/` (no characters, scenes or story cards; see DECISIONS 87). Keep both working: any new player-facing text that names a character needs a garden version, and `tests/edition.test.js` will fail if one leaks.
 - `main` is still at v0.1.5 (pull request 5). The branches v0.1.6 to v0.1.9 each build on the one before and are unmerged. Merging is Jason's call.
-- Phases 1 to 3 of SKv40 are done: simulation core, saves and codes, the full playable interface. See `README.md` for what each version added and `docs/DECISIONS.md` (items 1 to 86) for every choice where the spec left room.
-- Tests: `npm test` (Node, 172 tests). Browser suites: `npm run test:browser` (needs Playwright with Chromium; last full run 35/35 and 5/5 on Windows, 2026-11-21).
+- Phases 1 to 3 of SKv40 are done: simulation core, saves and codes, the full playable interface. See `README.md` for what each version added and `docs/DECISIONS.md` (items 1 to 91) for every choice where the spec left room.
+- Tests: `npm test` (Node, 178 tests). Browser suites: `npm run test:browser` (needs Playwright with Chromium; last full run 35/35 and 5/5 on Windows, 2026-11-21).
 
 ## Rules found in this repo (keep them)
 

@@ -1,4 +1,4 @@
-# Opening Seedkeepers v0.1.8 (test candidate)
+# Opening Seedkeepers v0.1.11 (test candidate)
 
 The playable game is the `site/` folder. It is static HTML, CSS and JavaScript with no external dependencies.
 
@@ -19,6 +19,10 @@ Then open http://localhost:8000/ in Chrome, Edge or Safari.
 
 **iPhone or iPad:** open the hosted https address in Safari, then Share → Add to Home Screen. Play once while online so the game can store its files. Settings will then say "Available offline".
 
+## Garden beta (for public testers)
+
+`npm run build:garden` writes a second copy to `dist/garden-beta/`. It is the same game without Doña Lupe, Ellie, their scenes or the story cards, which still need review. Hints come from "Garden notes" instead. Serve or upload the contents of that folder, with its `_headers`, exactly as above. Use a different origin from the full edition: both keep saves under the same browser storage names, so two editions on one origin would share profiles. A backup made in one edition restores in the other.
+
 ## First run
 
 1. Choose **New profile**, pick a name and icon, then **Start the guide** or **Skip the guide**.
@@ -34,4 +38,5 @@ Then open http://localhost:8000/ in Chrome, Edge or Safari.
 
 - `npm test`: Node unit and integration tests (Node 18 or newer, no installs).
 - `npm run test:browser`: real-browser checks. These need Playwright with Chromium installed.
+- `npm run build:garden`: builds the garden beta into `dist/garden-beta/` (`--out` picks another folder).
 - `npm run build`: regenerates `site/sw.js` (the offline file list and version hash). Run it after changing any site file.

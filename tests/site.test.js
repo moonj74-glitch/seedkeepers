@@ -54,3 +54,10 @@ test('no tracking, analytics or remote calls in game code', async () => {
     assert.doesNotMatch(text, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|getUserMedia|analytics/i, relative(SITE, file));
   }
 });
+
+test('on phones, every text field is at least 16px so iPhone Safari does not zoom in on focus', async () => {
+  const css = await readFile(join(SITE, 'styles.css'), 'utf8');
+  const rule = css.match(/@media \(max-width: 640px\) \{ (textarea[^{]*)\{ font-size: max\(16px, 1rem\); \} \}/);
+  assert.ok(rule, 'phone font-size rule present');
+  for (const sel of ['textarea', 'input[type=text]', 'input[type=password]', 'input[type=number]', 'select']) assert.ok(rule[1].includes(sel), sel);
+});

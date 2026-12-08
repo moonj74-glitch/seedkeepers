@@ -31,6 +31,8 @@ input[type=text], input[type=password], input[type=number], select, textarea {
   min-height: 44px; padding: .4em .6em; border: 1px solid #a99d7d; border-radius: 8px; background: #fff; max-width: 100%;
 }
 textarea { width: 100%; min-height: 6em; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; }
+/* iPhone Safari zooms the page when a field under 16px gets focus (pasting a backup code did this). */
+@media (max-width: 640px) { textarea, input[type=text], input[type=password], input[type=number], select { font-size: max(16px, 1rem); } }
 input[type=range] { width: 100%; min-height: 44px; }
 label { display: block; margin: .4em 0; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

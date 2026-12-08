@@ -263,6 +263,13 @@ function face(who, mood) {
 export const MOODS = ['smile', 'laugh', 'excited', 'thinking', 'surprised', 'skeptical'];
 
 export function portrait(who, label, mood = 'smile') {
+  // Garden edition: a field notebook with a seedling instead of a character (no face, no person).
+  if (who === 'guide') {
+    return svg(`<circle cx="50" cy="50" r="48" fill="#eef6e4"/><circle cx="50" cy="50" r="48" fill="none" stroke="#b9d3a0" stroke-width="2"/><g class="who-body">
+      <g transform="rotate(-6 50 62)"><rect x="27" y="40" width="46" height="44" rx="3" fill="#fbf3dc" stroke="#8b6a45" stroke-width="1.6"/><path d="M50 40 v44" stroke="#8b6a45" stroke-width="1.2"/>
+      <path d="M31 50 h15 M31 56 h15 M31 62 h12 M54 50 h15 M54 56 h15 M54 62 h10" stroke="#b9a37a" stroke-width="1.3"/><path d="M33 72 l3 3 l6 -7" stroke="#2d6b2a" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <path d="M62 40 v-14" stroke="#4f9a3e" stroke-width="2.4" stroke-linecap="round"/><path d="M62 30 q-11 -2 -13 -11 q10 0 13 9z" fill="#5ea845"/><path d="M62 27 q9 -5 15 -1 q-6 7 -15 3z" fill="#4f9a3e"/></g>`, label);
+  }
   if (who === 'lupe') {
     return svg(`<circle cx="50" cy="50" r="48" fill="url(#pt-lupe-bg)"/><circle cx="50" cy="50" r="48" fill="none" stroke="#e2c99d" stroke-width="2"/><g class="who-body">
       <path d="M16 100 q34 -42 68 0z" fill="#7a5a8c"/><path d="M30 86 q20 -16 40 0" stroke="#9677a8" stroke-width="2" fill="none" opacity=".6"/><path d="M40 70 l10 12 l10 -12" fill="#f4ecdf"/><path d="M36 74 l14 26 M64 74 l-14 26" stroke="#5f456d" stroke-width="2"/>

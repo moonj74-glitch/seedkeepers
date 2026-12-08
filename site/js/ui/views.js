@@ -10,8 +10,9 @@ import {
 import { plotArt, portrait, packetArt, lotIcon, libraryArt, helpStepArt } from './art.js';
 import { replayableScenes, hintFor, REQUEST_LINES, NAMES } from './story.js';
 import { goalText } from './text.js';
+import { GARDEN } from '../edition.js';
 
-const PORTRAIT_LABEL = { lupe: 'Doña Lupe Navarro, seed librarian', ellie: 'Ellie Begay' };
+const PORTRAIT_LABEL = { lupe: 'Doña Lupe Navarro, seed librarian', ellie: 'Ellie Begay', guide: 'Garden notes' };
 
 export function makeButton(ctx, label, onclick, opts = {}) {
   const ro = ctx.session.mode === 'readonly' && !opts.always;
@@ -56,7 +57,7 @@ function nextStepCard(ctx) {
   const s = ctx.session.state;
   const g = s.goal;
   const req = g.startsWith('request') ? Number(g.slice(7)) - 1 : -1;
-  const who = req >= 0 ? REQUESTS[req].who : 'lupe';
+  const who = req >= 0 ? REQUESTS[req].who : GARDEN ? 'guide' : 'lupe';
   const empty = s.plots.every(p => !p);
   const buttons = [];
   if (empty && !s.lots.some(l => s.unlocked[l.crop - 1])) buttons.push(makeButton(ctx, 'Get seeds', () => ctx.go('seeds'), { key: 'next-seeds', always: true, cls: 'primary' }));
@@ -83,7 +84,7 @@ function worldStrip(ctx) {
   const done = s.requests.map(r => r.status === 'complete');
   const changes = [
     done[0] ? 'cornmeal on the porch shelf' : `porch shelf: ${s.requests[0].donated} of 12 kernels`,
-    done[1] ? "Ellie's notebook on the bench" : null, done[2] ? 'festival banner' : null,
+    done[1] ? (GARDEN ? 'a notebook on the bench' : "Ellie's notebook on the bench") : null, done[2] ? 'festival banner' : null,
     done[3] ? 'bean jar relabeled' : null, done[4] ? 'squash crate for the food bank' : null,
   ].filter(Boolean);
   return h('figure', { class: 'garden-scene' }, h('div', { svg: ctx.sceneBanner() }),
@@ -95,7 +96,7 @@ function nextCard(ctx, next) {
     h('summary', { 'data-key': 'next-summary' }, h('strong', {}, next.title)),
     next.lines.map(l => h('p', { class: 'small' }, l)),
     next.status ? h('p', { class: 'small' }, h('strong', {}, next.status)) : null,
-    next.ready ? makeButton(ctx, 'Give Ellie your answer on the Requests page', () => ctx.go('requests'), { cls: 'primary', key: 'next-answer', always: true }) : null);
+    next.ready ? makeButton(ctx, GARDEN ? 'Give your answer on the Requests page' : 'Give Ellie your answer on the Requests page', () => ctx.go('requests'), { cls: 'primary', key: 'next-answer', always: true }) : null);
   box.addEventListener('toggle', () => { ctx.ui.nextClosed = !box.open; });
   return box;
 }
@@ -424,7 +425,7 @@ function requestCard(ctx, r, i) {
   const complete = r.status === 'complete';
   const quote = REQUEST_LINES[i];
   const body = h('div', {}, h('h3', {}, `${i + 1}. ${R.title}`, complete ? ' ✓' : ''),
-    !complete ? h('p', { class: 'quote' }, `${NAMES[quote.who]}: "${quote.text}"`) : null,
+    !complete && !GARDEN ? h('p', { class: 'quote' }, `${NAMES[quote.who]}: "${quote.text}"`) : null,
     h('p', {}, R.ask), h('p', { class: 'small' }, `Reward: ${R.reward}`));
   if (R.target) body.append(h('p', {}, `Donated: ${r.donated} of ${R.target} `, h('progress', { max: String(R.target), value: String(r.donated), 'aria-label': `${r.donated} of ${R.target} donated` })));
   if (i === 1 || i === 3) body.append(h('p', { class: 'small' }, attemptText(s, i)));
@@ -432,7 +433,7 @@ function requestCard(ctx, r, i) {
     if (R.target) body.append(makeButton(ctx, 'Donate kernels', () => ctx.donate(i), { cls: 'primary', key: `donate-${i}` }));
     if (i === 1 || i === 3) body.append(makeButton(ctx, 'Give your answer', () => ctx.answer(i), { cls: 'primary', key: `answer-${i}`, disabled: !(r.attempt && r.attempt.eligible && r.attempt.observed > 0) }));
   } else {
-    if (i === 1) body.append(h('p', {}, `Ellie: "${ellieResponse(r.attempt.answer)}"`));
+    if (i === 1) body.append(h('p', {}, GARDEN ? ellieResponse(r.attempt.answer) : `Ellie: "${ellieResponse(r.attempt.answer)}"`));
     if (i === 3) body.append(h('p', {}, lupeLabelText(r.attempt.answer)));
     if (i === 4 && r.proof) body.append(h('p', {}, `Squash ${r.proof.plantId} grew ${r.proof.childLook} young fruit; its mother, Squash ${r.proof.motherId}, grew ${r.proof.motherLook} fruit. The food bank gets squash.`));
   }
@@ -462,6 +463,8 @@ export function libraryView(ctx) {
     });
     wrap.append(h('section', { 'aria-label': `${CROP_NAME[crop]} pages` }, h('h2', {}, `${CROP_NAME[crop]}${s.unlocked[crop - 1] ? ` · ${s.library.slice((crop - 1) * 3, crop * 3).filter(Boolean).length} of 3` : ' (locked)'}`), pages));
   }
+  // Garden edition: conversations and story cards are held for review, so neither section is shown.
+  if (GARDEN) return wrap;
   const convo = replayableScenes(s);
   wrap.append(h('h2', {}, 'Conversations'), h('p', { class: 'small muted' }, 'Replay any conversation with Doña Lupe and Ellie that you have reached.'),
     h('div', { class: 'row' }, convo.map((sc, k) => makeButton(ctx, sc.title.replace(/^Request finished: /, ''), () => ctx.scene(sc), { key: `convo-${k}`, always: true }))));
@@ -523,8 +526,10 @@ export function settingsView(ctx) {
     ctx.ui.update ? makeButton(ctx, 'Install the waiting update', () => ctx.applyUpdate(), { key: 'update', always: true }) : h('p', { class: 'small muted' }, 'No update waiting. Updates never install in the middle of play; you choose when.')));
   wrap.append(h('section', { class: 'card stack', 'aria-label': 'Privacy and about' }, h('h2', {}, 'Privacy and about'),
     h('p', {}, 'Seedkeepers keeps your progress only in this browser on this device. It has no accounts, ads, tracking, chat, camera or microphone, and it makes no network requests except loading its own files. Backups and Seed Codes leave the device only when you save or share them yourself.'),
-    h('p', {}, h('span', { class: 'badge test' }, 'Test candidate'), ' This is an unreleased test build. Story cards are drafts awaiting review, and character scenes have not yet had community review.'),
-    h('p', { class: 'small muted' }, 'Genetics model: corn Su1/su1-Ref (kernel type), beans Fin/fin (growth habit), squash L-2/l-2 (young fruit shade) in fixed teaching backgrounds. Keeping the young shade through maturity is a display simplification. No mutation.')));
+    GARDEN
+      ? h('p', {}, h('span', { class: 'badge test' }, 'Garden beta'), ' This is a beta test build of the garden simulation. Help us find anything confusing or broken; your progress stays on this device.')
+      : h('p', {}, h('span', { class: 'badge test' }, 'Test candidate'), ' This is an unreleased test build. Story cards are drafts awaiting review, and character scenes have not yet had community review.'),
+    h('p', { class: 'small muted' }, 'Genetics model: corn Su1/su1-Ref (kernel type), beans Fin/fin (growth habit), squash L-2/l-2 (young fruit shade) in fixed teaching backgrounds. In real squash, young fruit are dark only when both L-1 and L-2 have a dark copy, and other genes can shift the shade; every squash here already carries the dark L-1 copy, so L-2 alone decides. Keeping the young shade through maturity is a display simplification. No mutation.')));
   return wrap;
 }
 

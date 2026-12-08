@@ -237,3 +237,26 @@ The browser suites were not run because this environment has no browser and bloc
 - With a full shelf and a ripe plant, the hint asks for composting instead of a harvest the game would refuse, and composting as it says makes room (DECISIONS 86).
 
 **Not tested:** anything in a browser, real devices, screen readers, sound and players.
+
+## 12. v0.1.11 (2026-12-08, cloud)
+
+**Branch:** `claude/seedkeepers-beta-dec8`, started from v0.1.10 commit 06c75ac. **Environment:** Linux cloud container, Node 22.
+
+| Suite | Command | Result |
+|---|---|---|
+| Node unit and integration tests | `npm test` | **178 of 178 pass** |
+| Garden edition build | `npm run build:garden` | builds; 32 offline entries |
+| Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **not run** |
+| Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **not run** |
+
+The browser suites were not run: this environment blocks browser downloads, so Playwright has no Chromium. Run them on the PC, and run them once more with the garden copy served (`dist/garden-beta`), before relying on either build.
+
+**New checks (6):**
+- `tests/edition.test.js` (5): the garden copy differs from `site/` only in `js/edition.js` and `sw.js`, and its offline list matches its files; every page rendered in about thirty states across two full playthroughs shows no character name, story heading or story-card subject; the same render in the full edition does show them; the garden text functions give the same hints in a neutral voice, with no scenes, story notices or prediction lines, and the same request targets; every character line in `app.js` is switched off in the garden edition.
+- `tests/site.test.js` (1): phone text fields are at least 16px.
+
+**What the page renders prove, and what they don't:** they run the real view code against an in-memory page, so they show which words and pictures each page builds. They don't show layout, tapping, scrolling, focus, service-worker caching or offline play.
+
+**Backup, restore and offline:** covered only by the existing Node tests for Save Codes, storage, sessions and the offline file list, all passing. Because the garden copy's save, runtime and engine files are byte-identical to the full edition's, its backups behave the same. No backup was downloaded or restored in a browser in this run, and no offline reload was tried.
+
+**Not tested:** anything in a browser, real iPhone, iPad or Android, Safari or WebKit, screen readers, sound and players.

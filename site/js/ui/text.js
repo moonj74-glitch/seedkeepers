@@ -4,6 +4,7 @@ import {
   CROP_NAME, STARTER_LINES, bitsOf, bitPair, isSingle, genotypeLabel, Aa, DOM, likelihood, isStrongEvidence, OFFSPRING,
 } from '../core/model.js';
 import { getPlant, stageOf, isRipe, lotSize, tutorialActive, LINES } from '../core/engine.js';
+import { GARDEN } from '../edition.js';
 
 export const PROFILE_NAMES = [
   'Sunflower', 'Bluebird', 'Juniper', 'Marigold', 'Cedar', 'Willow', 'Clover', 'Sage',
@@ -250,7 +251,7 @@ export function nextExperiment(s) {
     lines: [
       'A smooth kernel can be Su/Su or Su/su. Looking can\'t tell them apart, but its offspring can.',
       `Plant ${source}. Water it each morning. While its ear and tassel are forming, bag the ear. When it flowers, collect its own pollen and put it on that ear (a self-pollination), or cross it with a Sweet plant (su/su) that flowers on the same morning (a test cross).`,
-      'Harvest the pollinated ear. Any wrinkled kernels mean the plant carries su1. No wrinkled kernels among many is strong evidence, not proof, that it is Su/Su. This is Ellie\'s bet, request 2.',
+      `Harvest the pollinated ear. Any wrinkled kernels mean the plant carries su1. No wrinkled kernels among many is strong evidence, not proof, that it is Su/Su. ${GARDEN ? 'This is request 2.' : 'This is Ellie\'s bet, request 2.'}`,
     ],
     status: a ? attemptText(s, 1) : null,
     ready: !!(a && a.eligible && a.answer === null && a.observed > 0),
@@ -277,13 +278,20 @@ export function evidenceText(p) {
   return `${parts.join(' and ')} showed no recessive trait. If this plant were a carrier, that would happen about 1 time in ${Math.round(1 / l).toLocaleString('en-US')}.${strong ? ` ${LINES.strong}` : ''}`;
 }
 
-export const REQUESTS = [
+const REQUESTS_FULL = [
   { title: 'Cornmeal for the food bank', who: 'lupe', ask: 'Donate 12 dry smooth kernels from your own harvests.', reward: 'The food-bank shelf fills.', target: 12, look: 'smooth' },
   { title: "Ellie's new bet", who: 'ellie', ask: 'Find out whether a smooth corn plant whose genotype is still unknown hides a su1 copy. Bag its ear before it flowers, then self-pollinate it, or test-cross it (cross it with wrinkled su/su corn). Harvest that ear and tell Ellie what the kernels show.', reward: 'Ellie responds to what you actually found.' },
   { title: 'Harvest festival', who: 'lupe', ask: 'Donate 10 dry wrinkled kernels from your own harvests.', reward: 'A festival banner goes up.', target: 10, look: 'wrinkled' },
   { title: "Lupe's lost label", who: 'lupe', ask: 'Grow a bean from the mystery jar. When it shows it keeps growing, cross it at the bud stage with a Determinate (stops-in-flowers) starter, or let it self-pollinate. Plant the seeds, grow them to buds, and say what they show.', reward: 'The jar label records your finding.' },
   { title: 'Squash surprise', who: 'ellie', ask: "Grow a squash whose young fruit is a different shade from its mother's. One sure route: tape a female bud on a Light starter, hand-pollinate it with pollen from a Dark starter, then grow those seeds until they make young fruit.", reward: 'A notebook page, and squash for the food bank.' },
 ];
+
+// Garden edition: the same five requests and rules, with no character voices or names.
+const GARDEN_REQUEST = {
+  1: { title: 'A hidden copy?', ask: 'Find out whether a smooth corn plant whose genotype is still unknown hides a su1 copy. Bag its ear before it flowers, then self-pollinate it, or test-cross it (cross it with wrinkled su/su corn). Harvest that ear and record what the kernels show.', reward: 'Your notebook records what you actually found.' },
+  3: { title: 'The lost label' },
+};
+export const REQUESTS = GARDEN ? REQUESTS_FULL.map((r, i) => ({ ...r, ...GARDEN_REQUEST[i], who: 'guide' })) : REQUESTS_FULL;
 
 export const ANSWERS = [
   ['carrier', 'It carries the recessive allele'],
@@ -302,6 +310,13 @@ export function attemptText(s, ri) {
 }
 
 export function ellieResponse(answer) {
+  if (GARDEN) {
+    return {
+      carrier: 'Recessive kernels mean that plant was hiding a copy all along.',
+      strong: 'No recessive kernels in all of those: strong evidence, not proof.',
+      inconclusive: "Not enough yet. That's an honest result, and your experiment counts.",
+    }[answer];
+  }
   return {
     carrier: "Called it — well, you called it. Recessive kernels mean that plant was hiding a copy all along.",
     strong: "No recessive kernels in all of those. That's strong evidence, not proof. I'm writing it down anyway.",
@@ -370,7 +385,15 @@ export function goalText(s) {
   return LINES.allDone;
 }
 
+// Garden edition: the same steps in a neutral voice, with no character introductions.
 export function tutorialStep(s) {
+  const step = tutorialStepVoiced(s);
+  if (!GARDEN) return step;
+  const text = s.tutorial === 'not-started' ? 'Welcome to the seed library garden. Want a quick guided cross? It takes seven mornings. You can skip it any time.' : step.text;
+  return { ...step, who: 'guide', text };
+}
+
+function tutorialStepVoiced(s) {
   const t = s.tutorial;
   if (t === 'not-started') return { who: 'lupe', text: "Welcome to the seed library garden. I'm Doña Lupe. Want a quick guided cross? It takes seven mornings. You can skip it any time." };
   if (t === 'first-cross') {
@@ -441,7 +464,7 @@ export function eventText(e) {
   switch (e.type) {
     case 'discovery': { const t = LIBRARY.find(l => l.crop === e.crop && l.kind === e.kind).title; return `New Library page: ${t}${/[.?!]$/.test(t) ? '' : '.'}`; }
     case 'unlock': return `${CROP_NAME[e.crop]} unlocked! The Seeds page has ${{ 1: 'corn', 2: 'bean', 3: 'squash' }[e.crop]} starter packets and explains what ${CROP_NAME[e.crop].toLowerCase()} show.`;
-    case 'story': return `Story card opened: ${STORIES[e.story].title}.`;
+    case 'story': return GARDEN ? null : `Story card opened: ${STORIES[e.story].title}.`;
     case 'request-complete': return `Request ${e.request} finished: ${REQUESTS[e.request - 1].title}.`;
     case 'all-requests-complete': return LINES.allDone;
     case 'strong': return LINES.strong;
