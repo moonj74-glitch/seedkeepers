@@ -11,6 +11,7 @@ import { plotArt, portrait, packetArt, lotIcon, libraryArt, helpStepArt } from '
 import { replayableScenes, hintFor, REQUEST_LINES, NAMES } from './story.js';
 import { goalText } from './text.js';
 import { GARDEN } from '../edition.js';
+import { KEEP_TEXT } from '../save/keep.js';
 
 const PORTRAIT_LABEL = { lupe: 'Doña Lupe Navarro, seed librarian', ellie: 'Ellie Begay', guide: 'Garden notes' };
 
@@ -481,6 +482,16 @@ export function libraryView(ctx) {
 
 // ------------------------------------------------------------------ settings
 
+// Whether the browser has agreed to keep saved games (DECISIONS 92). Shown only once the browser has
+// answered, and never for a game that isn't saving to this browser at all.
+function keepStorage(ctx) {
+  const k = ctx.ui.storageKept;
+  if (ctx.session.mode === 'unsaved' || !KEEP_TEXT[k] || k.startsWith('asked')) return null;
+  return h('div', { class: 'stack keep-storage', 'data-keep': k },
+    h('p', { class: 'small' }, KEEP_TEXT[k]),
+    k === 'no' ? h('div', { class: 'row' }, makeButton(ctx, 'Ask the browser to keep saves', () => ctx.keepStorage(), { key: 'keep-storage', always: true })) : null);
+}
+
 export function settingsView(ctx) {
   const s = ctx.session.state;
   const set = s.profile.settings;
@@ -520,7 +531,8 @@ export function settingsView(ctx) {
       makeButton(ctx, 'Copy Save Code', () => ctx.copyBackup(), { key: 'backup-copy', always: true })),
     h('div', { class: 'row' },
       makeButton(ctx, 'Restore backup from file', () => ctx.restoreFromFile(), { key: 'restore-file', always: true }),
-      makeButton(ctx, 'Paste a Save Code', () => ctx.pasteCode(), { key: 'restore-paste', always: true }))));
+      makeButton(ctx, 'Paste a Save Code', () => ctx.pasteCode(), { key: 'restore-paste', always: true })),
+    keepStorage(ctx)));
   wrap.append(h('section', { class: 'card stack', 'aria-label': 'Offline and updates' }, h('h2', {}, 'Offline and updates'),
     h('p', {}, ctx.ui.offline === 'yes' ? 'Available offline: every game file is stored on this device.' : ctx.ui.offline === 'none' ? 'Offline play is not available when the game is opened this way.' : 'Not yet available offline. Keep the game open while it finishes storing its files.'),
     ctx.ui.update ? makeButton(ctx, 'Install the waiting update', () => ctx.applyUpdate(), { key: 'update', always: true }) : h('p', { class: 'small muted' }, 'No update waiting. Updates never install in the middle of play; you choose when.')));

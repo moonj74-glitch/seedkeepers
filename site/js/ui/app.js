@@ -4,6 +4,7 @@ import { startImportJob } from '../runtime/import-job.js';
 import { getPlant, lotSize, tutorialActive, LINES, isRipe, needsWater, plotOfPlant } from '../core/engine.js';
 import { CROP_NAME, isRecessiveLook } from '../core/model.js';
 import { MAX_RAW_CODE_CHARS } from '../save/savecode.js';
+import { storageKept, askToKeep, KEEP_TEXT } from '../save/keep.js';
 import { h, clear, announce, openDialog, dialogOpen } from './dom.js';
 import { Sound, Reader } from './audio.js';
 import { kernelGrid, portrait, profileIcon, DEFS, plotArt, sceneArt, harvestArt, storyArt, confettiArt, seedGrid } from './art.js';
@@ -16,7 +17,7 @@ import {
 import { gardenView, seedsView, requestsView, libraryView, settingsView, helpView } from './views.js';
 import { GARDEN } from '../edition.js';
 
-const VERSION = '0.1.11';
+const VERSION = '0.1.12';
 const BADGE = GARDEN ? 'Garden beta' : 'Test candidate';
 const GUIDE = GARDEN ? ['guide', 'Garden notes'] : ['ellie', 'Ellie Begay'];
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
@@ -33,7 +34,7 @@ const session = new GameSession({
 });
 
 const ui = {
-  view: 'garden', plot: null, shelfCrop: 0, favOnly: false, grew: new Set(), splash: new Set(), offline: 'unknown', update: null,
+  view: 'garden', plot: null, shelfCrop: 0, favOnly: false, grew: new Set(), splash: new Set(), offline: 'unknown', update: null, storageKept: 'unknown',
   lastActive: Date.now(), autoOpened: false, lastGuide: '', updating: false, screen: '',
 };
 const sound = new Sound();
@@ -172,6 +173,15 @@ ctx.act = act;
 ctx.setSetting = (key, value) => {
   const settings = { ...session.state.profile.settings, [key]: value };
   act('setSettings', { settings }, { quiet: true });
+};
+
+// Ask the browser to keep saved games (DECISIONS 92). Only on the player's own press; the browser decides.
+ctx.keepStorage = async () => {
+  const before = ui.storageKept;
+  ui.storageKept = await askToKeep(globalThis.navigator);
+  if (ui.storageKept === 'yes') toast(before === 'yes' ? KEEP_TEXT.yes : KEEP_TEXT.askedYes);
+  else toast(ui.storageKept === 'no' ? KEEP_TEXT.askedNo : KEEP_TEXT.unsupported);
+  if (ui.view === 'settings') render();
 };
 
 ctx.go = view => { ui.view = view; render(); document.getElementById('main')?.focus(); };
@@ -996,6 +1006,7 @@ async function boot() {
   const ok = list.profiles.filter(p => p.status === 'ok' && p.listed);
   if (ok.length === 1 && list.profiles.length === 1 && !ui.autoOpened) { ui.autoOpened = true; await openProfile(ok[0].id); }
   setupServiceWorker();
+  storageKept(globalThis.navigator).then(r => { ui.storageKept = r; if (ui.view === 'settings') render(); });
 }
 boot();
 } else {
