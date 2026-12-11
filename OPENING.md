@@ -1,4 +1,4 @@
-# Opening Seedkeepers v0.1.11 (test candidate)
+# Opening Seedkeepers v0.1.12 (test candidate)
 
 The playable game is the `site/` folder. It is static HTML, CSS and JavaScript with no external dependencies.
 
