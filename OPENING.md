@@ -21,7 +21,7 @@ Then open http://localhost:8000/ in Chrome, Edge or Safari.
 
 ## Garden beta (for public testers)
 
-`npm run build:garden` writes a second copy to `dist/garden-beta/`. It is the same game without Doña Lupe, Ellie, their scenes or the story cards, which still need review. Hints come from "Garden notes" instead. Serve or upload the contents of that folder, with its `_headers`, exactly as above. Use a different origin from the full edition: both keep saves under the same browser storage names, so two editions on one origin would share profiles. A backup made in one edition restores in the other.
+`npm run build:garden` writes a second copy to `dist/garden-beta/`. It is the same game without Doña Lupe, Ellie, their scenes or the story cards, which still need review. Hints come from "Garden notes" instead. Public testers get it through GitHub Pages (Jason no longer uses Netlify): publish the contents of that folder. GitHub Pages ignores `_headers`, so the security headers listed there are not sent; that is acceptable for a beta with no accounts or server, but it should be fixed before a wider release. Use a different origin from the full edition: both keep saves under the same browser storage names, so two editions on one origin would share profiles. A backup made in one edition restores in the other.
 
 ## First run
 

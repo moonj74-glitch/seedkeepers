@@ -21,7 +21,7 @@ Newest entry first. Each entry: date, who, branch and commit, what changed, what
 **Needs Jason:**
 - Merging (`main` is at v0.1.5).
 - Which edition goes to public testers (the garden beta is the one that respects the holds).
-- Where to host it (Netlify per `OPENING.md`) and a real-phone playtest.
+- Hosting: Jason answered Dec 11 that Netlify is no longer used; testers get the garden beta through GitHub Pages. GitHub Pages doesn't send the `_headers` security headers (noted in `OPENING.md`). A real-phone playtest is still needed.
 - Starting the cultural and story reviews in `REVIEW-FOR-GPT.md` section 2.
 
 ## 2026-12-05, Claude Code (cloud), branch `claude/seedkeepers-dec5`
