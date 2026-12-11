@@ -4,7 +4,7 @@ The playable game is the `site/` folder. It is static HTML, CSS and JavaScript w
 
 ## It must be served over http or https
 
-Browsers won't run the game's modules or offline support from a file opened directly (`file://`). Public hosting must enforce the response headers supplied in `site/_headers`. Netlify is the supported deployment target; other hosts require equivalent response-header configuration and verification before use.
+Browsers won't run the game's modules or offline support from a file opened directly (`file://`). Public hosting must enforce the response headers supplied in `site/_headers`. Hosting (Dec 11, 2026): Jason's rule since Dec 8 is never use Netlify; the planned host is GitHub Pages (games-beta repo, https://moonj74-glitch.github.io/games-beta/). GitHub Pages ignores `_headers` and can't send response headers, so before a public test someone must decide how to meet these header requirements there (for example a meta CSP for what it can cover, and accepting or otherwise handling frame-ancestors/X-Frame-Options). That decision is Jason's.
 
 **On your own computer** (Python 3 is already on most Macs and Linux machines):
 
@@ -15,7 +15,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 Then open http://localhost:8000/ in Chrome, Edge or Safari.
 
-**On Netlify:** upload the *contents* of `site/`, including `_headers`. Before sharing a test build, verify the HTML response contains `Content-Security-Policy` with `frame-ancestors 'none'` and `X-Frame-Options: DENY`. Also verify the remaining `_headers` policies. A meta CSP cannot replace these response headers. The game runs at the site root or in a subfolder because every path is relative. Worker control is folder-scoped; saved profiles and cache access share the browser origin. Use a dedicated origin for the game. Offline play needs https (localhost is also allowed).
+**Hosting (formerly written for Netlify, which is no longer used):** publish the *contents* of `site/`. Before sharing a test build, verify the HTML response contains `Content-Security-Policy` with `frame-ancestors 'none'` and `X-Frame-Options: DENY`. Also verify the remaining `_headers` policies. A meta CSP cannot replace these response headers. The game runs at the site root or in a subfolder because every path is relative. Worker control is folder-scoped; saved profiles and cache access share the browser origin. Use a dedicated origin for the game. Offline play needs https (localhost is also allowed).
 
 **iPhone or iPad:** open the hosted https address in Safari, then Share → Add to Home Screen. Play once while online so the game can store its files. Settings will then say "Available offline".
 
