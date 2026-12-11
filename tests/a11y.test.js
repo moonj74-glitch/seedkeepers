@@ -103,3 +103,27 @@ test('styles.css never shrinks a button, field, summary or link below 44px tall'
   assert.deepEqual(tooSmall, []);
   assert.match(css, /button \{\s*min-height: 44px; min-width: 44px;/);
 });
+
+test('app.js dialogs: every field it builds has a label, every dialog a title, every icon-only button a name', async () => {
+  const lines = (await readFile(join(SITE, 'js/ui/app.js'), 'utf8')).split('\n');
+  const unlabelled = [];
+  let fields = 0;
+  lines.forEach((line, i) => {
+    for (const m of line.matchAll(/h\('(input|select|textarea)', \{([^}]*)\}/g)) {
+      fields++;
+      if (/'aria-label': '[^']+'/.test(m[2])) continue;
+      const id = /\bid: '([^']+)'/.exec(m[2])?.[1] ?? (/\bid\b(?!:)/.test(m[2]) ? 'id' : null);
+      const near = lines.slice(Math.max(0, i - 1), i + 10).join('\n');
+      const ok = id && (id === 'id' ? /h\('label', \{ for: id \}/.test(near) : near.includes(`h('label', { for: '${id}' }`));
+      if (!ok) unlabelled.push(`${i + 1}: ${m[1]}`);
+    }
+  });
+  assert.deepEqual(unlabelled, []);
+  assert.ok(fields >= 6, `checked ${fields} fields`);
+  const src = lines.join('\n');
+  const calls = [...src.matchAll(/openDialog\(\{([\s\S]{0,400})/g)];
+  assert.ok(calls.length >= 10);
+  for (const c of calls) assert.match(c[1], /\btitle:/, `dialog without a title: ${c[1].slice(0, 60)}`);
+  // Buttons whose only content is a drawing must carry a name.
+  for (const m of src.matchAll(/h\('button', \{([^}]*)\}, (?:h\('span', \{[^}]*svg|svg)/g)) assert.match(m[1], /'aria-label'/);
+});
