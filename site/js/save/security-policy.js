@@ -44,5 +44,12 @@ export function writeSecurityPolicy(storage, id, security, { initialize = false 
     const back = readSecurityPolicy(storage, id);
     if (back.status !== 'ok' || back.text !== text) throw new Error('Policy did not read back.');
     return { ok: true, ...back };
-  } catch { return { ok: false, error: POLICY_ERROR }; }
+  } catch {
+    // A first policy that did not fully land must not leave a half-written pair behind:
+    // that would block this profile forever. Put back the exact prior state (no policy).
+    if (initialize && old.status === 'missing') {
+      try { storage.removeItem(key(id, 'a')); storage.removeItem(key(id, 'b')); } catch { /* stays blocked: fails closed */ }
+    }
+    return { ok: false, error: POLICY_ERROR };
+  }
 }
