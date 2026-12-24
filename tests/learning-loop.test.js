@@ -3,6 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, checkInvariants } from './helpers.js';
+import { playFullGame } from './bot.js';
+import { isStrongEvidence, OFFSPRING } from '../site/js/core/model.js';
 import { lotOrdinals, accurateAnswer } from '../site/js/core/engine.js';
 import {
   tutorialStep, predictionFeedback, predictionWords, firstCrossLesson, hiddenTraitText, nextExperiment,
@@ -217,6 +219,24 @@ test('answer help follows the game\'s strong-evidence rule at its threshold', ()
   }
 });
 
+test('answer help says how many more clean offspring would make strong evidence, and when the batch is too small', () => {
+  const a = (observed, kind) => ({ eligible: true, observed, recessives: 0, kind, batchId: 7 });
+  const shelf = left => ({ lots: [{ batchId: 7, groups: [{ count: left, ordinals: [] }] }, { batchId: 8, groups: [{ count: 40, ordinals: [] }] }], plants: [{ batchId: 7, retired: false, observed: false }, { batchId: 7, retired: false, observed: true }] });
+  assert.match(answerHelp(a(10, 'testcross')), / 1 more test-cross offspring with no recessive trait would make it strong evidence\.$/);
+  assert.match(answerHelp(a(4, 'testcross'), shelf(7)), / 7 more test-cross offspring/, 'shelf 7 + 1 growing unobserved is enough');
+  assert.match(answerHelp(a(4, 'testcross'), shelf(5)), /needs 7 more test-cross offspring .* only 6 seeds from this batch are left to grow, so this experiment can't get there\.$/);
+  assert.match(answerHelp(a(10, 'self'), shelf(1)), /needs 17 more selfed offspring .* only 2 seeds .* Next time, a test cross gets there sooner: from a fresh start it needs 11 clean offspring, against 27 for a self-cross\.$/);
+  assert.doesNotMatch(answerHelp(a(11, 'testcross'), shelf(0)), /more|can't get there/);
+  assert.doesNotMatch(answerHelp(a(27, 'self'), shelf(0)), /more|can't get there/);
+  // A played game (bot seed 6) reaches Lupe's label with 6 clean test-cross offspring and enough beans left.
+  let seen = null;
+  playFullGame(6, s => {
+    const at = s.requests[3].attempt;
+    if (!seen && at && at.eligible && at.observed === 6 && at.recessives === 0) seen = answerHelp(at, s);
+  });
+  assert.match(seen, /about 1 time in 64\. .* 5 more test-cross offspring with no recessive trait would make it strong evidence\.$/);
+});
+
 test('skipping the guide still gets a hand-off, pointing to a mystery jar', () => {
   const g = Game.skipped();
   const next = nextExperiment(g.s);
@@ -234,7 +254,11 @@ test('crop, request and Library texts explain the trait, the route and when it s
   assert.match(REQUESTS[4].ask, /until they make young fruit/);
   assert.match(LIBRARY.find(p => p.crop === 2 && p.kind === 'carrier').body, /hidden fin copy alongside its Fin copy/);
   assert.match(LIBRARY.find(p => p.crop === 3 && p.kind === 'recessive').body, /part of the plant that grows it/);
-  assert.match(LIBRARY_HINTS.strong, /self-pollination or test cross/);
+  assert.match(LIBRARY_HINTS.strong, /test cross or self-pollination/);
+  // The hint's numbers follow the game's rule and the seed counts.
+  assert.ok(isStrongEvidence(11, 0) && !isStrongEvidence(10, 0) && isStrongEvidence(0, 27) && !isStrongEvidence(0, 26));
+  assert.ok(OFFSPRING[2] < 27 && OFFSPRING[3] < 27 && OFFSPRING[1] >= 27);
+  assert.match(LIBRARY_HINTS.strong, /at least 11\. A self-pollination needs 27, more seeds than one bean pod or squash holds/);
   assert.equal(eventText({ type: 'unlock', crop: 2 }), 'Beans unlocked! The Seeds page has bean starter packets and explains what beans show.');
 });
 

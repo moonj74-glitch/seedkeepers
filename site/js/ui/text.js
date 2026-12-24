@@ -2,6 +2,7 @@
 // or actual fathers.
 import {
   CROP_NAME, STARTER_LINES, bitsOf, bitPair, isSingle, genotypeLabel, Aa, DOM, likelihood, isStrongEvidence, OFFSPRING,
+  AA, isDominantLook,
 } from '../core/model.js';
 import { getPlant, stageOf, isRipe, lotSize, tutorialActive, LINES } from '../core/engine.js';
 import { GARDEN } from '../edition.js';
@@ -258,12 +259,92 @@ export function nextExperiment(s) {
   };
 }
 
+// Seeds from this batch whose look hasn't been seen yet: still on the shelf, or growing unobserved.
+function batchSeedsLeft(s, batchId) {
+  const shelf = s.lots.filter(l => l.batchId === batchId).reduce((n, l) => n + lotSize(l), 0);
+  return shelf + s.plants.filter(p => p.batchId === batchId && !p.retired && !p.observed).length;
+}
+
 // Help for interpreting a tracked request experiment (requests 2 and 4).
-export function answerHelp(a) {
+export function answerHelp(a, s) {
   if (!a || !a.eligible || !a.observed) return null;
   if (a.recessives > 0) return `${a.recessives} of ${a.observed} showed the recessive trait. A recessive offspring needs a recessive copy from both of its parents, so the tested plant must carry one.`;
-  const n = a.kind === 'testcross' ? a.observed : 0, m = a.kind === 'self' ? a.observed : 0;
-  return `None of these ${a.observed} showed the recessive trait. If the tested plant were a carrier, that would happen ${chance(likelihood(n, m))}. This game calls that strong evidence only when it would happen less than 1 time in 2,000; otherwise the honest answer is that we can't tell yet.`;
+  const self = a.kind === 'self';
+  const n = self ? 0 : a.observed, m = self ? a.observed : 0;
+  const base = `None of these ${a.observed} showed the recessive trait. If the tested plant were a carrier, that would happen ${chance(likelihood(n, m))}. This game calls that strong evidence only when it would happen less than 1 time in 2,000; otherwise the honest answer is that we can't tell yet.`;
+  if (isStrongEvidence(n, m)) return base;
+  let more = 1;
+  while (!isStrongEvidence(n + (self ? 0 : more), m + (self ? more : 0))) more++;
+  const what = self ? 'selfed' : 'test-cross';
+  let next = ` ${more} more ${what} offspring with no recessive trait would make it strong evidence.`;
+  const left = s ? batchSeedsLeft(s, a.batchId) : null;
+  if (left !== null && left < more) {
+    next = ` That needs ${more} more ${what} offspring with no recessive trait, and only ${left} seed${left === 1 ? '' : 's'} from this batch ${left === 1 ? 'is' : 'are'} left to grow, so this experiment can't get there.${self ? ' Next time, a test cross gets there sooner: from a fresh start it needs 11 clean offspring, against 27 for a self-cross.' : ''}`;
+  }
+  return base + next;
+}
+
+// ------------------------------------------------------------ Try another question (after all five requests)
+// The same single-gene question for each crop, in the game's existing words. The player's choice of
+// question lives only in the interface; everything shown is rebuilt from saved, player-known state.
+export const QUESTIONS = {
+  1: { ask: 'Does a smooth corn plant hide a wrinkled (su1) copy?', dom: 'smooth', rec: 'wrinkled' },
+  2: { ask: 'Does a bean that keeps growing hide a stops-in-flowers (fin) copy?', dom: 'keeps growing', rec: 'stops in flowers' },
+  3: { ask: 'Does a squash with dark fruit hide a light (l-2) copy?', dom: 'dark fruit', rec: 'light fruit' },
+};
+const ROUTE = {
+  1: 'Bag its ear before it flowers, then cross it with a Sweet starter plant (a test cross) or self-pollinate it. Harvest the ear to see the kernels.',
+  2: 'At the bud stage, cross it with a Determinate starter bean (a test cross). Plant the seeds and grow them to buds.',
+  3: 'Tape a female bud, then hand-pollinate it with pollen from a Light starter squash (a test cross). Plant the seeds and grow them to young fruit.',
+};
+
+// Smallest number of further clean test-cross offspring that would make this evidence strong.
+function moreForStrong(n, m) {
+  let k = 1;
+  while (!isStrongEvidence(n + k, m)) k++;
+  return k;
+}
+
+// What a tested plant's offspring have shown so far, judged only by its saved knowledge and evidence.
+export function testOutcome(p) {
+  const Q = QUESTIONS[p.crop];
+  const { n, m, recessiveSeen } = p.evidence;
+  if (recessiveSeen || p.possibilities === Aa) return { kind: 'carrier', answer: 'Yes', text: `A ${Q.rec} offspring appeared. A recessive offspring needs a copy from both parents, so ${plantName(p)} carries one. Known: ${genotypeText(p.crop, Aa)} (carrier).` };
+  if (isStrongEvidence(n, m)) return { kind: 'strong', answer: 'Strong evidence: no', text: `${n + m} offspring, and not one ${Q.rec}. ${LINES.strong}` };
+  if (p.possibilities === AA) return { kind: 'known', answer: 'No', text: `${knowledgeText(p.crop, p)}, from what its family already showed.` };
+  if (n || m) {
+    const left = moreForStrong(n, m);
+    return { kind: 'open', answer: 'Not yet', text: `${n + m} offspring so far, none ${Q.rec}. ${left} more test-cross offspring like that would make it strong evidence.` };
+  }
+  return { kind: 'waiting', answer: 'Waiting', text: p.crop === 1 ? 'The cross is made. Harvest the ear when it is ripe to see the kernels.' : `No offspring has shown its trait yet. ${OBSERVE_WHEN[p.crop]}` };
+}
+
+export function questionBoard(s, crop) {
+  const Q = QUESTIONS[crop];
+  const tested = new Set();
+  for (const pl of s.plots) if (pl && pl.pollination && pl.pollination.testKind !== 'none' && !pl.pollination.tutorial) tested.add(pl.pollination.testParentId);
+  for (const x of [...s.lots, ...s.plants]) if (x.testKind !== 'none' && !x.tutorial && x.testParentId != null) tested.add(x.testParentId);
+  const tests = [...tested].map(id => getPlant(s, id)).filter(p => p && p.crop === crop)
+    .map(p => ({ plantId: p.id, name: plantName(p), ...testOutcome(p) })).sort((a, b) => b.plantId - a.plantId);
+  const unknown = k => (k & AA) && (k & Aa);
+  const candidates = [];
+  s.plots.forEach((pl, i) => {
+    if (!pl) return;
+    const p = getPlant(s, pl.plantId);
+    if (p.crop !== crop || tested.has(p.id) || !unknown(p.possibilities)) return;
+    if (p.observed && isDominantLook(p.look) && p.possibilities === DOM) candidates.push({ plot: i, plantId: p.id, text: `Plot ${i + 1}: ${plantName(p)}, ${LOOK_TEXT[p.look].label}. ${knowledgeText(crop, p)}.` });
+    else if (!p.observed) candidates.push({ plot: i, plantId: p.id, waiting: true, text: `Plot ${i + 1}: ${plantName(p)}, trait not seen yet. ${OBSERVE_WHEN[crop]}` });
+  });
+  const lots = s.lots.filter(l => l.crop === crop && unknown(l.knowledge.possibilities))
+    .slice(0, 3).map(l => `${lotTitle(s, l)} (${lotSize(l)}): ${knowledgeText(crop, l.knowledge)}.`);
+  const ready = candidates.find(c => !c.waiting);
+  const open = tests.find(t => t.kind === 'open' || t.kind === 'waiting');
+  const others = [1, 2, 3].filter(c => c !== crop && s.unlocked[c - 1]);
+  const next = ready ? `Next question: test plot ${ready.plot + 1}'s ${CROP_NAME[crop].toLowerCase()}. ${ROUTE[crop]}`
+    : open ? `Next step: keep going with ${open.name}. ${open.text}`
+      : lots.length ? `Next question: plant a seed from ${lots[0].split(' (')[0].toLowerCase()} to grow a new plant whose copies are unknown.`
+        : `Next question: ${QUESTIONS[others[0] || crop].ask}`;
+  return { crop, ask: Q.ask, route: ROUTE[crop], candidates, lots, tests, next };
 }
 
 export function evidenceText(p) {
@@ -347,7 +428,7 @@ export const LIBRARY = [
 export const LIBRARY_HINTS = {
   recessive: 'Find this by seeing the recessive trait in seeds or plants you bred.',
   carrier: 'Find this by showing, with your own crosses, that a dominant-looking plant carries a recessive copy.',
-  strong: 'Find this with many offspring from a self-pollination or test cross of one dominant-looking parent whose genotype is still unknown, and no recessive trait among them.',
+  strong: 'Find this with many offspring from a test cross or self-pollination of one dominant-looking parent whose genotype is still unknown, and no recessive trait among them. A test cross needs at least 11. A self-pollination needs 27, more seeds than one bean pod or squash holds, so for those use a test cross.',
 };
 
 export const STORIES = [

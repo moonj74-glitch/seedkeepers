@@ -361,6 +361,9 @@ await check('later progression: answer Lupe (request 4) from a restored mid-game
   const a = s.requests[3].attempt;
   const right = a.recessives > 0 ? 'It carries the recessive allele' : "We can't tell yet";
   const wrong = a.recessives > 0 ? "We can't tell yet" : 'It carries the recessive allele';
+  const help = await page.locator('dialog[open]').textContent();
+  if (a.recessives > 0) assert.match(help, /must carry one/);
+  else assert.match(help, /more (test-cross|selfed) offspring/, 'says how far it is to strong evidence');
   await page.locator('dialog[open]').getByRole('button', { name: wrong }).click();
   assert.equal((await state(page)).requests[3].status, 'available', 'inaccurate answer refused');
   await page.locator('dialog[open]').getByRole('button', { name: right }).click();
@@ -394,6 +397,9 @@ await check('later progression: squash surprise completes through Next morning',
   assert.match(reveal, /(Dark|Light) young fruit\./);
   await btn(page, /^Requests/).click();
   await page.getByText(/grew dark young fruit|grew light young fruit|The food bank gets squash/).first().waitFor();
+  const page5 = await page.locator('figure.notebook').textContent();
+  const p = s.requests[4].proof;
+  assert.match(page5, new RegExp(`Ellie's notebook: Squash surprise ★Mother: Squash ${p.motherId}, ${p.motherLook} fruit\\.Her seedling: Squash ${p.plantId}, ${p.childLook} fruit\\.`));
   await noErrors(ctx);
   await ctx.close();
 });
@@ -413,6 +419,24 @@ await check('finished game: Library shows nine pages and three draft story cards
   await dialogClose(page);
   await btn(page, /^Requests/).click();
   await page.getByText('All five requests are finished. Your garden is still yours to explore.').waitFor();
+  await noErrors(ctx);
+  await ctx.close();
+});
+
+await check('finished game: Try another question picks a crop, lists clues and test results, and suggests a next question', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await restoreFile(page, fixtures.end);
+  await btn(page, 'Restore as a new profile').click();
+  const card = page.locator('.question-board');
+  await card.getByText('Try another question').waitFor();
+  assert.ok((await card.textContent()).includes("Does a smooth corn plant hide a wrinkled (su1) copy?"));
+  await card.locator('[data-key="question-2"]').click();
+  const text = await page.locator('.question-board').textContent();
+  assert.ok(text.includes("Does a bean that keeps growing hide a stops-in-flowers (fin) copy?"));
+  assert.match(text, /What your tests showed/);
+  assert.match(text, /Next (question|step): /);
+  assert.equal(await page.locator('[data-key="question-2"]').getAttribute('aria-pressed'), 'true');
   await noErrors(ctx);
   await ctx.close();
 });
@@ -613,6 +637,59 @@ await check('keyboard: arrow keys move between plots, dialogs close with Escape 
   await ctx.close();
 });
 
+await check('keyboard only: new profile, the whole guide and a finished request with Tab, Enter and Escape', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  const focused = () => page.evaluate(() => { const e = document.activeElement; return e ? `${e.tagName} ${(e.getAttribute('aria-label') || e.textContent || '').trim()}` : ''; });
+  // Presses Tab until the focused control's name matches, then Enter. Fails if it can't be reached.
+  async function press(re) {
+    for (let k = 0; k < 150; k++) {
+      await page.keyboard.press('Tab');
+      if (re.test((await focused()).replace(/^\w+ /, ''))) { await page.keyboard.press('Enter'); return; }
+    }
+    throw new Error(`not reachable with Tab: ${re}`);
+  }
+  async function escapeAll() {
+    for (let k = 0; k < 12; k++) {
+      await page.waitForTimeout(250);
+      if (!await page.locator('dialog[open]').count()) return;
+      await page.keyboard.press('Escape');
+    }
+  }
+  await press(/^New profile$/);
+  await press(/^Start playing$/);
+  await page.getByRole('dialog', { name: 'Welcome to the seed library garden' }).waitFor();
+  await escapeAll();
+  await press(/^Start the guide$/);
+  await press(/^Collect pollen from the Field corn/);
+  await press(/^Put Field pollen on the Sweet ear/);
+  for (let k = 0; k < 2; k++) await press(/^Next morning$/);
+  await press(/^Harvest the Sweet ear/);
+  await page.locator('dialog[open]').waitFor();
+  await escapeAll();
+  await press(/^Plant three F1 kernels$/);
+  for (let k = 0; k < 5; k++) await press(/^Next morning$/);
+  await press(/^Harvest all ready/);
+  await page.locator('dialog[open]').waitFor();
+  await escapeAll();
+  const s = await state(page);
+  assert.equal(s.tutorial, 'complete');
+  assert.equal(s.morning, 7);
+  await press(/^Requests/);
+  await press(/^Donate kernels$/);
+  await page.locator('dialog[open]').waitFor();
+  for (let k = 0; k < 30 && !/^INPUT/.test(await focused()); k++) await page.keyboard.press('Tab');
+  await page.keyboard.type('12');
+  for (let k = 0; k < 30 && !/^BUTTON Donate$/.test(await focused()); k++) await page.keyboard.press('Tab');
+  assert.equal(await page.locator('dialog[open] input').first().inputValue(), '12', 'typing replaces the 0 instead of making 120');
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog', { name: 'Request finished: Cornmeal for the food bank' }).waitFor();
+  await escapeAll();
+  assert.equal((await state(page)).requests[0].status, 'complete');
+  await noErrors(ctx);
+  await ctx.close();
+});
+
 await check('accessibility basics: names for every button, labeled images, list view, live announcements', async () => {
   const ctx = await context();
   const page = await openPage(ctx, srv.url);
@@ -692,6 +769,32 @@ await check('new features: one-tap corn self-pollination, Help page, shelf sorti
   await ctx.close();
 });
 
+await check('full shelf: a harvest that does not fit offers compost or cancel and changes nothing', async () => {
+  const ctx = await context();
+  const page = await openPage(ctx, srv.url);
+  await restoreFile(page, fixtures.ripe);
+  await btn(page, 'Restore as a new profile').click();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  await closeDialogs(page);
+  // Fill the shelf in memory only (no save is written while the harvest is refused).
+  await page.evaluate(() => { const s = globalThis.__seedkeepers.session.state; while (s.lots.length < 120) s.lots.push({ ...structuredClone(s.lots[0]), batchId: 900000 + s.lots.length }); });
+  const before = await state(page);
+  await btn(page, /^Harvest all ready/).first().click();
+  const dlg = page.getByRole('dialog', { name: 'The seed shelf is full' });
+  await dlg.waitFor();
+  assert.match(await dlg.textContent(), /120 of 120 lots\. Nothing was harvested and nothing was lost/);
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
+  const after = await state(page);
+  assert.deepEqual(after.plots, before.plots, 'ripe plants untouched');
+  assert.equal(after.lots.length, 120);
+  assert.deepEqual(after.rng, before.rng, 'no random draws used');
+  await btn(page, /^Harvest all ready/).first().click();
+  await page.getByRole('dialog', { name: 'The seed shelf is full' }).getByRole('button', { name: 'Open Seeds to compost' }).click();
+  await page.getByRole('heading', { name: 'Seeds', exact: true }).first().waitFor();
+  await noErrors(ctx);
+  await ctx.close();
+});
+
 await check('later corn harvests list the new seeds, give one next idea, and repeat no lines', async () => {
   const ctx = await context();
   const page = await openPage(ctx, srv.url);
@@ -699,6 +802,13 @@ await check('later corn harvests list the new seeds, give one next idea, and rep
   await btn(page, 'Restore as a new profile').click();
   await page.getByRole('navigation', { name: 'Sections' }).waitFor();
   await closeDialogs(page);
+  const s0 = await state(page);
+  const seen = s0.plots.filter(pl => pl && s0.plants.find(p => p.id === pl.plantId).observed).length;
+  assert.ok(seen > 0);
+  assert.equal(await page.locator('.plot .flag-look').count(), seen, 'every plant whose trait has shown names it in words');
+  assert.match(await page.locator('.plot .flag-look').first().textContent(), /^(● smooth|✱ wrinkled)$/);
+  assert.match(await btn(page, /^Harvest all ready/).first().getAttribute('class'), /primary/, 'ripe plants make harvesting the main action');
+  assert.doesNotMatch(await btn(page, 'Next morning').first().getAttribute('class') || '', /primary/);
   await btn(page, /^Harvest all ready/).first().click();
   const dlg = page.getByRole('dialog', { name: 'Harvest reveal' });
   await dlg.waitFor();

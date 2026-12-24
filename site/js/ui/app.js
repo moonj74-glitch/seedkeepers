@@ -11,13 +11,13 @@ import { kernelGrid, portrait, profileIcon, DEFS, plotArt, sceneArt, harvestArt,
 import { scenesFor, SCENES, NAMES, SCENE_STATUS, predictionLine } from './story.js';
 import {
   PROFILE_NAMES, plantName, plantOrigin, knowledgeText, LOOK_TEXT, harvestSummary, eventText, goalText,
-  ANSWERS, REQUESTS, ellieResponse, lupeLabelText, STORIES, STORY_STATUS, lotTitle, lotOrigin, attemptText,
+  ANSWERS, REQUESTS, STORIES, STORY_STATUS, lotTitle, lotOrigin, attemptText,
   predictionWords, predictionFeedback, harvestLesson, firstCrossLesson, hiddenTraitText, nextExperiment, answerHelp, OBSERVE_WHEN, lotSummary, cornNextStep,
 } from './text.js';
 import { gardenView, seedsView, requestsView, libraryView, settingsView, helpView } from './views.js';
 import { GARDEN } from '../edition.js';
 
-const VERSION = '0.1.12';
+const VERSION = '0.1.13';
 const BADGE = GARDEN ? 'Garden beta' : 'Test candidate';
 const GUIDE = GARDEN ? ['guide', 'Garden notes'] : ['ellie', 'Ellie Begay'];
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
@@ -152,7 +152,8 @@ function act(type, args = {}, opts = {}) {
   const r = session.dispatch(token, { type, ...args });
   if (!r.ok) {
     sound.play('error');
-    toast(r.code === 'stale' ? `${r.error} Nothing was changed.` : r.error, 'error');
+    if (r.code === 'capacity') shelfFull(r.error, type);
+    else toast(r.code === 'stale' ? `${r.error} Nothing was changed.` : r.error, 'error');
     render();
     return r;
   }
@@ -169,6 +170,19 @@ function act(type, args = {}, opts = {}) {
   return r;
 }
 ctx.act = act;
+
+// SKv40: when a harvest or gift doesn't fit, offer compost or cancel explicitly; nothing is consumed.
+function shelfFull(message, type) {
+  const what = type === 'partial' ? 'The plants that didn\'t fit were not harvested and lost nothing: they keep waiting without water.'
+    : type === 'harvest' || type === 'harvestAll' ? 'Nothing was harvested and nothing was lost: ripe plants keep waiting without water.'
+      : 'Nothing was added and nothing was lost.';
+  openDialog({
+    title: 'The seed shelf is full',
+    body: h('div', { class: 'stack' }, h('p', {}, message),
+      h('p', { class: 'small' }, `Your shelf holds ${session.state.lots.length} of 120 lots. ${what} Compost lots you no longer need on the Seeds page, then try again.`)),
+    actions: [{ label: 'Open Seeds to compost', primary: true, onClick: () => ctx.go('seeds') }],
+  });
+}
 
 ctx.setSetting = (key, value) => {
   const settings = { ...session.state.profile.settings, [key]: value };
@@ -275,8 +289,9 @@ ctx.harvest = i => { const r = act('harvest', { plot: i }, { sound: 'harvest', q
 ctx.harvestAll = () => {
   const r = act('harvestAll', {}, { sound: 'harvest', quiet: true });
   if (!r.ok) return;
-  if (r.result.message) toast(r.result.message);
   showReveal(r.result.results, r.result.events);
+  // Some plants were skipped for lack of room: the reveal shows what fit, then the same choice.
+  if (r.result.message) { enqueue(() => shelfFull(r.result.message, 'partial')); setTimeout(drain, 0); }
 };
 
 function lessonList(pairs) {
@@ -390,7 +405,8 @@ ctx.donate = ri => {
   if (!lots.length) body.append(h('p', {}, `You have no harvested ${R.look} kernels yet.`));
   for (const lot of lots) {
     const id = `don-${lot.batchId}`;
-    const input = h('input', { type: 'number', id, min: '0', max: String(Math.min(lotSize(lot), remaining)), value: '0', inputmode: 'numeric' });
+    const input = h('input', { type: 'number', id, min: '0', max: String(Math.min(lotSize(lot), remaining)), value: '0', inputmode: 'numeric', onfocus: e => e.target.select() });
+    // Selecting on focus means typing "12" replaces the 0 instead of making "120" (found by the keyboard-only check).
     inputs.push([lot, input]);
     body.append(h('label', { for: id }, `${lotTitle(s, lot)} (${lotSize(lot)} on hand)`, input));
   }
@@ -414,7 +430,7 @@ ctx.answer = ri => {
   const s = session.state;
   openDialog({
     title: GARDEN ? `Request ${ri + 1}: what did you find?` : ri === 1 ? "Ellie's bet: what did you find?" : "Lupe's label: what did you find?",
-    body: h('div', { class: 'stack' }, h('p', {}, attemptText(s, ri)), answerHelp(s.requests[ri].attempt) ? h('p', { class: 'small' }, answerHelp(s.requests[ri].attempt)) : null, h('p', { class: 'small' }, 'Pick the interpretation the results support so far.')),
+    body: h('div', { class: 'stack' }, h('p', {}, attemptText(s, ri)), answerHelp(s.requests[ri].attempt, s) ? h('p', { class: 'small' }, answerHelp(s.requests[ri].attempt, s)) : null, h('p', { class: 'small' }, 'Pick the interpretation the results support so far.')),
     actions: ANSWERS.map(([value, label]) => ({
       label,
       onClick: () => {
@@ -521,12 +537,28 @@ ctx.downloadBackup = () => {
 ctx.shareBackup = async () => {
   const r = session.exportSaveCode();
   if (!r.ok) { toast(r.error, 'error'); return; }
-  const file = typeof File !== 'undefined' ? new File([r.code], backupName(), { type: 'text/plain' }) : null;
+  // Carried forward from the tested Playtest Library build (port 47322, seedkeepers-offline-version-be891c9):
+  // if sharing is blocked or missing, offer to keep the backup locally; a cancelled share stays quiet.
+  const activation = session.activation;
   try {
-    if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Seedkeepers backup' }); return; }
-    if (navigator.share) { await navigator.share({ title: 'Seedkeepers backup', text: r.code }); return; }
-  } catch { return; }
-  toast('Sharing is not available here. Use Download or Copy instead.');
+    if (navigator.share) {
+      const file = typeof File !== 'undefined' ? new File([r.code], backupName(), { type: 'text/plain' }) : null;
+      if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'Seedkeepers backup' });
+      else await navigator.share({ title: 'Seedkeepers backup', text: r.code });
+      return;
+    }
+  } catch (error) {
+    if (error?.name === 'AbortError') return;
+  }
+  if (activation !== session.activation || session.locked) return;
+  openDialog({
+    title: 'Sharing unavailable',
+    body: h('p', {}, 'The backup was not shared. You can download a file or copy the Save Code yourself. Keep backups private.'),
+    actions: [
+      { label: 'Download save backup', primary: true, onClick: () => ctx.downloadBackup() },
+      { label: 'Copy Save Code', onClick: async close => { close(); await ctx.copyBackup(); return true; } },
+    ],
+  });
 };
 
 ctx.copyBackup = async () => {

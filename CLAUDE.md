@@ -4,7 +4,8 @@ Seedkeepers is an offline plant-genetics garden game (corn, beans, squash) for t
 
 ## Current state (2026-12-11)
 
-- Newest work: branch `claude/seedkeepers-dec10` (v0.1.12, Dec 11), built on `claude/seedkeepers-beta-dec8` (v0.1.11), built on `claude/seedkeepers-dec5` (v0.1.10).
+- **Newest work: branch `claude/20261224-seedkeepers-one-version` (v0.1.13, Dec 24; Claude, Opus 5.6), one version again (DECISIONS 95).** It holds everything below plus the PC line `claude/seedkeepers-dec5-pc` (PC 86 to PC 97) and the older-save tests and PIN rollback (`claude-duet/20261223-seed-old-saves`). Build on it, not on the older lines. Not merged, not published.
+- Before it: branch `claude/seedkeepers-dec10` (v0.1.12, Dec 11), built on `claude/seedkeepers-beta-dec8` (v0.1.11), built on `claude/seedkeepers-dec5` (v0.1.10).
 - v0.1.12 added: asking the browser to keep saved games (Settings, Backups; DECISIONS 92), an accessibility and touch-size sweep test (93), and v0.1.0 backup fixtures that must keep restoring and replaying (94). If `tests/old-backups.test.js` fails, a rule or the save layout changed, which needs Jason's decision.
 - Two editions from one source: `site/` is the full test candidate; `npm run build:garden` makes the garden beta in `dist/garden-beta/` (no characters, scenes or story cards; see DECISIONS 87). Keep both working: any new player-facing text that names a character needs a garden version, and `tests/edition.test.js` will fail if one leaks.
 - `main` is still at v0.1.5 (pull request 5). The branches v0.1.6 to v0.1.12 each build on the one before and are unmerged. Merging is Jason's call.

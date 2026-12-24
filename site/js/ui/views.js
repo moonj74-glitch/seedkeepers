@@ -5,7 +5,7 @@ import { CROP_NAME, STARTER_LINES, bitPair, genotypeLabel, CROPS, sortPair, look
 import {
   plotStatus, plantName, plantOrigin, knowledgeText, LOOK_TEXT, predictionChoices, evidenceText,
   REQUESTS, attemptText, ellieResponse, lupeLabelText, LIBRARY, LIBRARY_HINTS, STORIES, STORY_STATUS,
-  tutorialStep, shelfText, lotSummary, OBSERVE_WHEN, PROFILE_NAMES, PREDICTION_HELP, CROP_INTRO, nextExperiment,
+  tutorialStep, shelfText, lotSummary, OBSERVE_WHEN, PROFILE_NAMES, PREDICTION_HELP, CROP_INTRO, nextExperiment, questionBoard,
 } from './text.js';
 import { plotArt, portrait, packetArt, lotIcon, libraryArt, helpStepArt } from './art.js';
 import { replayableScenes, hintFor, REQUEST_LINES, NAMES } from './story.js';
@@ -61,7 +61,8 @@ function nextStepCard(ctx) {
   const who = req >= 0 ? REQUESTS[req].who : GARDEN ? 'guide' : 'lupe';
   const empty = s.plots.every(p => !p);
   const buttons = [];
-  if (empty && !s.lots.some(l => s.unlocked[l.crop - 1])) buttons.push(makeButton(ctx, 'Get seeds', () => ctx.go('seeds'), { key: 'next-seeds', always: true, cls: 'primary' }));
+  const hasSeeds = s.lots.some(l => s.unlocked[l.crop - 1]);
+  if (empty) buttons.push(makeButton(ctx, hasSeeds ? 'Plant from your shelf' : 'Get seeds', () => ctx.go('seeds'), { key: 'next-seeds', always: true, cls: 'primary' }));
   if (req >= 0) buttons.push(makeButton(ctx, 'Open Requests', () => ctx.go('requests'), { key: 'next-requests', always: true }));
   if (g.startsWith('library')) buttons.push(makeButton(ctx, 'Open Library', () => ctx.go('library'), { key: 'next-library', always: true }));
   buttons.push(makeButton(ctx, 'How to cross', () => ctx.go('help'), { key: 'next-help', always: true }));
@@ -102,6 +103,29 @@ function nextCard(ctx, next) {
   return box;
 }
 
+// Optional, after all five requests: the player picks a trait question and tests it with the usual tools.
+function questionCard(ctx) {
+  const s = ctx.session.state;
+  const crops = [1, 2, 3].filter(c => s.unlocked[c - 1]);
+  if (!crops.includes(ctx.ui.question)) ctx.ui.question = crops[0];
+  const b = questionBoard(s, ctx.ui.question);
+  const box = h('details', { class: 'card next-experiment question-board', open: !ctx.ui.questionClosed },
+    h('summary', { 'data-key': 'question-summary' }, h('strong', {}, 'Try another question')),
+    h('p', { class: 'small' }, 'All five requests are done, so this is optional. Pick a question, test a plant with the usual tools, and come back after the harvest to see what it showed.'),
+    h('div', { class: 'row', role: 'group', 'aria-label': 'Choose a question' }, crops.map(c => makeButton(ctx, CROP_NAME[c], () => { ctx.ui.question = c; ctx.render(); }, { pressed: c === ctx.ui.question, key: `question-${c}`, always: true }))),
+    h('p', {}, h('strong', {}, b.ask)),
+    h('h3', {}, 'Clues in your garden'),
+    b.candidates.length ? h('ul', { class: 'small' }, b.candidates.map(c => h('li', {}, c.text, ' ', makeButton(ctx, `Open plot ${c.plot + 1}`, () => { ctx.ui.plot = c.plot; ctx.render(); }, { key: `question-plot-${c.plot}`, always: true }))))
+      : h('p', { class: 'small' }, `No ${CROP_NAME[b.crop].toLowerCase()} in the garden is an open question right now.`),
+    b.lots.length ? h('div', { class: 'small' }, h('p', {}, 'Seeds that could grow one:'), h('ul', {}, b.lots.map(t => h('li', {}, t))),
+      makeButton(ctx, 'Open Seeds', () => ctx.go('seeds'), { key: 'question-seeds', always: true })) : null,
+    h('p', { class: 'small' }, h('strong', {}, 'How to test it: '), b.route),
+    b.tests.length ? h('div', {}, h('h3', {}, 'What your tests showed'), h('ul', { class: 'small' }, b.tests.map(t => h('li', {}, h('strong', {}, `${t.name}: ${t.answer}. `), t.text)))) : null,
+    h('p', { class: 'small' }, h('strong', {}, b.next)));
+  box.addEventListener('toggle', () => { ctx.ui.questionClosed = !box.open; });
+  return box;
+}
+
 export function gardenView(ctx) {
   const s = ctx.session.state;
   const tut = s.tutorial === 'not-started' || tutorialActive(s);
@@ -109,12 +133,14 @@ export function gardenView(ctx) {
   const wrap = h('div', { class: 'stack' });
   if (tut) wrap.append(guideCard(ctx));
   else wrap.append(nextStepCard(ctx));
-  const ripeCount = s.plots.filter((p, i) => p && isRipe(p, getPlant(s, p.plantId))).length;
+  const ripeCount = s.plots.filter(p => p && isRipe(p, getPlant(s, p.plantId))).length;
   const needing = s.plots.filter(p => p && needsWater(s, p, getPlant(s, p.plantId))).length;
+  // Ripe plants make harvesting the main action, unless the guide is pointing at Next morning.
+  const harvestFirst = ripeCount > 0 && !(step && step.target === 'next');
   wrap.append(h('div', { class: 'toolbar' },
-    makeButton(ctx, 'Next morning', () => ctx.nextMorning(), { cls: 'primary' + (step && step.target === 'next' ? ' guide-target' : ''), key: 'next', disabled: s.tutorial === 'not-started' || s.tutorial === 'first-cross' || s.tutorial === 'plant-f1' }),
+    makeButton(ctx, 'Next morning', () => ctx.nextMorning(), { cls: (harvestFirst ? '' : 'primary') + (step && step.target === 'next' ? ' guide-target' : ''), key: 'next', disabled: s.tutorial === 'not-started' || s.tutorial === 'first-cross' || s.tutorial === 'plant-f1' }),
     makeButton(ctx, 'Water all', () => ctx.act('waterAll', {}, { sound: 'water' }), { key: 'water-all', disabled: tut || !needing || s.waterUsed >= 6 }),
-    makeButton(ctx, `Harvest all ready${ripeCount ? ` (${ripeCount})` : ''}`, () => ctx.harvestAll(), { key: 'harvest-all', disabled: !ripeCount, cls: step && step.target === 'harvestAll' ? 'guide-target' : '' }),
+    makeButton(ctx, `Harvest all ready${ripeCount ? ` (${ripeCount})` : ''}`, () => ctx.harvestAll(), { key: 'harvest-all', disabled: !ripeCount, cls: (harvestFirst ? 'primary' : '') + (step && step.target === 'harvestAll' ? ' guide-target' : '') }),
     h('span', { class: 'water', 'aria-live': 'off' }, tut ? 'The guide gives full water.' : `Water: ${6 - s.waterUsed} of 6 left`),
     makeButton(ctx, s.profile.settings.gardenView === 'list' ? 'Picture view' : 'List view', () => ctx.setSetting('gardenView', s.profile.settings.gardenView === 'grid' ? 'list' : 'grid'), { key: 'view-toggle', always: true })));
   // The plots come first, so on a phone the garden is on the first screen; longer guidance follows.
@@ -125,6 +151,7 @@ export function gardenView(ctx) {
   if (!tut) {
     const next = nextExperiment(s);
     if (next) wrap.append(nextCard(ctx, next));
+    if (s.requests.every(r => r.status === 'complete')) wrap.append(questionCard(ctx));
     wrap.append(worldStrip(ctx));
   }
   return wrap;
@@ -133,7 +160,8 @@ export function gardenView(ctx) {
 function plotFlags(s, plot) {
   if (!plot) return [];
   const p = getPlant(s, plot.plantId);
-  const out = [];
+  // The trait in words once it has shown, so the picture is never the only clue.
+  const out = p.observed ? [h('span', { class: 'flag-look' }, `${LOOK_TEXT[p.look].symbol} ${LOOK_TEXT[p.look].label}`)] : [];
   if (isRipe(plot, p)) out.push(h('span', { class: 'flag-ready' }, 'Ready'));
   else if (plot.wateredAt === s.morning) out.push(h('span', { class: 'flag-water' }, '💧 Watered'));
   else if (!(plot.mulched && plot.wateredAt === s.morning - 1) && !tutorialActive(s)) out.push(h('span', {}, 'Needs water'));
@@ -206,7 +234,7 @@ function previewNode(s, mother, donorId) {
     const donor = getPlant(s, donorId);
     const single = pv.odds.filter((n, k) => k < 3 && n).length === 1;
     const expect = single ? `Every offspring will be ${knowledgeText(mother.crop, { possibilities: pv.possibilities, odds: null }).replace('Known: ', '').replace(' (carrier)', '')}: ${LOOK_TEXT[lookOfPair(mother.crop, bitPair(pv.possibilities))].long}.`
-      : `Expected offspring: ${knowledgeText(mother.crop, { possibilities: pv.possibilities, odds: pv.odds }).replace('Odds: ', '')}.`;
+      : `Expected offspring: ${knowledgeText(mother.crop, { possibilities: pv.possibilities, odds: pv.odds }).replace('Odds: ', '')}. These are chances for each seed, not promises: "1 in 4" doesn't mean exactly 1 of every 4 seeds.`;
     return h('div', {}, punnett(mother.crop, mother.possibilities, donor.possibilities), h('p', { class: 'small' }, expect));
   }
   return h('p', { class: 'small' }, `A Punnett preview needs both parents known. Offspring could be ${knowledgeText(mother.crop, { possibilities: pv.possibilities, odds: null }).replace('Could be ', '')}.`);
@@ -233,7 +261,7 @@ function donorList(ctx, i, plot, mother) {
     const d = getPlant(s, id);
     const k = plotOfPlant(s, id);
     box.append(h('div', { class: 'donor' },
-      h('strong', {}, `${plantName(d)}${id === mother.id ? ' (this plant: self-pollinate)' : ''}${k >= 0 ? ` · plot ${k + 1}` : ''}`),
+      h('strong', {}, `${plantName(d)}${id === mother.id ? ' (this plant: mother and father, a self-pollination)' : ''}${k >= 0 ? ` · plot ${k + 1}` : ''}`),
       h('div', { class: 'small' }, `${d.observed ? LOOK_TEXT[d.look].long : 'Trait not seen yet'} · ${knowledgeText(d.crop, d)}`),
       previewNode(s, mother, id),
       makeButton(ctx, `Pollinate with ${plantName(d)}`, () => ctx.act('handPollinate', { plot: i, donorId: id }, { sound: 'plant' }), { cls: 'primary', key: `donor-${i}-${id}` })));
@@ -436,7 +464,14 @@ function requestCard(ctx, r, i) {
   } else {
     if (i === 1) body.append(h('p', {}, GARDEN ? ellieResponse(r.attempt.answer) : `Ellie: "${ellieResponse(r.attempt.answer)}"`));
     if (i === 3) body.append(h('p', {}, lupeLabelText(r.attempt.answer)));
-    if (i === 4 && r.proof) body.append(h('p', {}, `Squash ${r.proof.plantId} grew ${r.proof.childLook} young fruit; its mother, Squash ${r.proof.motherId}, grew ${r.proof.motherLook} fruit. The food bank gets squash.`));
+    if (i === 4 && r.proof) {
+      body.append(h('p', {}, `Squash ${r.proof.plantId} grew ${r.proof.childLook} young fruit; its mother, Squash ${r.proof.motherId}, grew ${r.proof.motherLook} fruit. The food bank gets squash.`));
+      // The spec's "notebook page" reward, written from the saved proof only.
+      body.append(h('figure', { class: 'notebook' }, h('figcaption', {}, GARDEN ? 'The notebook: Squash surprise ★' : "Ellie's notebook: Squash surprise ★"),
+        h('p', {}, `Mother: Squash ${r.proof.motherId}, ${r.proof.motherLook} fruit.`),
+        h('p', {}, `Her seedling: Squash ${r.proof.plantId}, ${r.proof.childLook} fruit.`),
+        h('p', {}, 'A squash fruit belongs to its mother, so the seeds inside could not show their own shade. This one had to grow up to show it.')));
+    }
   }
   return h('article', { class: `card req${complete ? ' done' : ''}` }, h('div', { class: 'portrait', svg: portrait(R.who, PORTRAIT_LABEL[R.who], complete ? 'laugh' : quote.mood) }), body);
 }

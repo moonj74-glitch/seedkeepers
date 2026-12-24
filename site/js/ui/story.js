@@ -10,6 +10,8 @@ export const NAMES = { lupe: 'Doña Lupe', ellie: 'Ellie', guide: 'Garden notes'
 export const SCENE_STATUS = 'Test-candidate dialogue: review required.';
 
 const L = (mood, text) => ({ who: 'lupe', mood, text });
+// SKv40: free mulch becomes available "when taught". Both ways out of the guide teach it here.
+export const MULCH_LINE = "One more thing: mulch is free now. On a mulched plot, yesterday's water is enough to keep the plant growing. The mulch stays until the plot is cleared.";
 const E = (mood, text) => ({ who: 'ellie', mood, text });
 const OPEN_QUESTION = {
   1: ['corn grew from a smooth kernel', 'wrinkled kernels', 'Sweet'],
@@ -34,6 +36,7 @@ export const SCENES = {
       L('smile', 'You know your way around a garden. The food bank could use cornmeal, and the festival needs sweet corn.'),
       E('skeptical', "And I have a bet waiting. It's a good bet. Probably."),
       L('thinking', 'Starter packets are on the Seeds page. If a step is unclear, the Help page has it.'),
+      L('smile', MULCH_LINE),
     ],
   },
   guideEnd: {
@@ -43,6 +46,7 @@ export const SCENES = {
       L('smile', 'Each F1 plant got one su1 from its Sweet mother. It stayed quiet until two copies met.'),
       E('thinking', 'About one in four for the whole harvest. A single ear can wander. I wrote both down.'),
       L('smile', 'The garden is yours now. Requests are posted on the board. Bring the food bank some smooth kernels when you can.'),
+      L('thinking', MULCH_LINE),
       E('skeptical', 'And then come see me. I have a bet.'),
     ],
   },

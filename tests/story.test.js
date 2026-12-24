@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCENES, scenesFor, replayableScenes, allScenes, predictionLine, NAMES, REQUEST_LINES, hintFor } from '../site/js/ui/story.js';
+import { SCENES, scenesFor, replayableScenes, allScenes, predictionLine, NAMES, REQUEST_LINES, hintFor, MULCH_LINE } from '../site/js/ui/story.js';
 import { MOODS, portrait } from '../site/js/ui/art.js';
 import { Game } from './helpers.js';
 import { playFullGame } from './bot.js';
@@ -105,4 +105,9 @@ test('bean habit is never described as climbing or running (SKv40)', async () =>
     const text = await readFile(new URL(f, dir), 'utf8');
     assert.doesNotMatch(text, /\b(climb\w*|runner|pole bean|twin(e|ing))\b/i, f);
   }
+});
+
+test('both ways out of the guide teach the free mulch that unlocks with them (SKv40 "when taught")', () => {
+  for (const sc of [SCENES.guideEnd, SCENES.guideSkipped]) assert.ok(sc.lines.some(l => l.text === MULCH_LINE), sc.title);
+  for (const route of ['tutorialDone', 'skipped']) assert.equal(Game[route]().s.mulchAvailable, true, route);
 });
