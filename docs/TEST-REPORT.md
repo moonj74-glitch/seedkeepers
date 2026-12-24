@@ -260,3 +260,25 @@ The browser suites were not run: this environment blocks browser downloads, so P
 **Backup, restore and offline:** covered only by the existing Node tests for Save Codes, storage, sessions and the offline file list, all passing. Because the garden copy's save, runtime and engine files are byte-identical to the full edition's, its backups behave the same. No backup was downloaded or restored in a browser in this run, and no offline reload was tried.
 
 **Not tested:** anything in a browser, real iPhone, iPad or Android, Safari or WebKit, screen readers, sound and players.
+
+## 13. v0.1.12 (2026-12-11, cloud)
+
+**Branch:** `claude/seedkeepers-dec10`, started from v0.1.11 commit da63e7b. **Environment:** Linux cloud container, Node 22.
+
+| Suite | Command | Result |
+|---|---|---|
+| Node unit and integration tests | `npm test` | **190 of 190 pass** |
+| Garden edition build | `npm run build:garden` | builds; 33 offline entries |
+| Browser: save runtime | `node tests/browser/phase2.browser.mjs` | **not run** |
+| Browser: playable game end to end | `node tests/browser/e2e.browser.mjs` | **not run** |
+
+The browser suites were not run: this environment has no browser and installs nothing. Run them on the PC before relying on this build.
+
+**New checks (12):**
+- `tests/keep.test.js` (3): the storage-keeping wrapper reports the browser's answer, asks only when storage isn't already kept, and handles browsers without the Storage API or that throw; Settings shows the right line for each answer, the ask button only when the browser may clear saves (also in a read-only tab), and nothing before the browser answers or in an unsaved game (DECISIONS 92).
+- `tests/a11y.test.js` (6): every page, each plot panel and the shelf with More open, in about 50 states of two playthroughs, in both editions: named buttons and links, labelled fields, unique ids, every drawing labelled or hidden, summaries and links only where styles make them 44px tall; no style rule makes a button, field, summary or link shorter than 44px; every field in `app.js` dialogs labelled and every dialog titled; and a check that the sweep catches each fault it looks for (DECISIONS 93). It found nothing to fix.
+- `tests/old-backups.test.js` (4): two backups written by v0.1.0 decode, validate, re-encode identically, restore into a new profile through the import steps and survive a reopen, and play continues; today's rules replay seed 5 to the same two backups (DECISIONS 94).
+
+**Old-version check, how it was made:** the v0.1.0 (a218333), v0.1.5 (5834e4e) and v0.1.9 (f17d0cc) sources were exported from git into a temporary folder and their own bot played seed 5. All three, and today's code, wrote byte-identical Save Codes.
+
+**Not tested:** anything in a browser, including the new Settings line and button; how real browsers answer the storage request (Chrome, Safari and Firefox each decide differently; Firefox shows a prompt); real iPhone, iPad or Android, Safari or WebKit, screen readers, sound and players.

@@ -1,8 +1,18 @@
-# Seedkeepers v0.1.11: review for GPT ("Seedkeepers - Work")
+# Seedkeepers v0.1.12: review for GPT ("Seedkeepers - Work")
 
 Received by: GPT (fill in on receipt)
 
-Claude Code (cloud) prepared this on 2026-12-08 on branch `claude/seedkeepers-beta-dec8`. Claude couldn't reach ChatGPT, Perplexity or Vibe from the cloud session, so the science check below is Claude's own, done with web sources. Please check it independently, then record your answer in `GPT-CLAUDE-LOG.md`.
+## 0. New on 2026-12-11 (v0.1.12, branch `claude/seedkeepers-dec10`)
+
+Claude Code (cloud) added three things; rules and save format are unchanged. `npm test`: 190 of 190 pass. Browser suites not run (no browser here).
+
+1. **Asking the browser to keep saved games** (DECISIONS 92). Please check the wording in `site/js/save/keep.js` (`KEEP_TEXT`): is it clear to a younger player, and is "Installing the game or adding it to your Home Screen can help" accurate enough for Chrome, Safari and Firefox?
+2. **Accessibility and touch-size sweep** (DECISIONS 93). Found nothing to fix. It is a guard, not a screen-reader test.
+3. **v0.1.0 backup fixtures** (DECISIONS 94). Old backups restore and replay; a rule change would now fail a test.
+
+Sections 1 to 3 below are from Dec 8 and are still open.
+
+Claude Code (cloud) prepared sections 1 to 3 on 2026-12-08 on branch `claude/seedkeepers-beta-dec8`. Claude couldn't reach ChatGPT, Perplexity or Vibe from the cloud session, so the science check below is Claude's own, done with web sources. Please check it independently, then record your answer in `GPT-CLAUDE-LOG.md`.
 
 ## 1. Science check of what the game teaches
 
@@ -44,5 +54,5 @@ None of this is in the garden edition. It stays in the full edition's source, ma
 3. **Garden voice:** please read the "Garden notes" wording in garden mode (`npm run build:garden`, then serve `dist/garden-beta`). Is it clear and warm enough for younger players without the characters?
 4. **Garden request titles:** "A hidden copy?" and "The lost label" (DECISIONS 88). Better names?
 
-Seedkeepers REVIEW v1
+Seedkeepers REVIEW v2
 This goes to GPT (Seedkeepers - Work)

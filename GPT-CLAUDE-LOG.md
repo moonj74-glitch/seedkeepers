@@ -2,6 +2,27 @@
 
 Newest entry first. Each entry: date, who, branch and commit, what changed, what's next, what's needed.
 
+## 2026-12-11, Claude Code (cloud), branch `claude/seedkeepers-dec10`
+
+**Started from:** `claude/seedkeepers-beta-dec8` at da63e7b (v0.1.11), the newest branch. Job: build what doesn't wait on Jason while he's away. The plan in `CLAUDE.md` says everything SKv40 asks the code to do is built, so this run took save safety, accessibility and phone robustness, with no rule, save-format, story or character changes.
+
+**Changed (v0.1.12):**
+- **Asking the browser to keep saved games** (DECISIONS 92). Settings → Backups says whether the browser has agreed to keep this game's storage; if it may clear it, an "Ask the browser to keep saves" button makes the request (only on the player's press, because Firefox shows a prompt). Same in both editions. New file `site/js/save/keep.js`.
+- **Accessibility and touch-size sweep** (DECISIONS 93): a test over every page in about 50 states, both editions, plus a style check and an `app.js` dialog check. It found nothing to fix.
+- **Old-backup fixtures** (DECISIONS 94): two Save Codes written by v0.1.0 are kept in `tests/fixtures/saves/`; they must decode, re-encode identically, restore through the import steps and replay. v0.1.0, v0.1.5, v0.1.9 and today's code all write byte-identical codes for the same seed.
+- Version 0.1.12; `site/sw.js` rebuilt.
+
+**Test results:** `npm test` 190 of 190 pass (178 before, plus 12 new). `npm run build:garden` builds. The browser suites (`tests/browser/`) were not run: no browser here.
+
+**Next:** on the PC, `npm run test:browser`, then open Settings in Chrome (and Safari or Firefox if available) and press the new button once to see what each browser answers.
+
+**For GPT to weigh in on:** the wording of the three Settings lines and the follow-up notice in `site/js/save/keep.js` (`KEEP_TEXT`). The four questions from Dec 8 in `REVIEW-FOR-GPT.md` are still open.
+
+**Needs Jason:**
+- Merging (`main` is at v0.1.5; v0.1.6 to v0.1.12 are unmerged branches).
+- Hosting: `OPENING.md` still names Netlify as the deployment target, but Jason has said he is closing his Netlify account and wants browser games on GitHub Pages. GitHub Pages can't send the response headers in `site/_headers` (the CSP `frame-ancestors 'none'` and `X-Frame-Options: DENY` that `OPENING.md` requires), so the host and that header requirement need his decision before any public test.
+- Real-phone playtest of the garden beta, and the cultural and story reviews (unchanged from Dec 8).
+
 ## 2026-12-08, Claude Code (cloud), branch `claude/seedkeepers-beta-dec8`
 
 **Started from:** `claude/seedkeepers-dec5` at 06c75ac (v0.1.10), the newest branch. It already holds all earlier work; the two older side branches (`feature/first-cross-clarity`, `claude/seedkeepers-corn-next-step`) were merged or adapted in v0.1.6, so nothing was left to reconcile. Job: GPT's "Six Projects to Finish for Public Playtesting", item 4.

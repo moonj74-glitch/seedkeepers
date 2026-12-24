@@ -20,6 +20,7 @@ An offline plant-genetics garden game: corn, beans and squash, built to the SKv4
 
 - **v0.1.10 (in progress on branch `claude/seedkeepers-dec5`):** a test that acts on every next-step hint across full playthroughs; a fix for the hint that pointed at a harvest a full shelf would refuse; `CLAUDE.md`, `AGENTS.md` and `GPT-CLAUDE-LOG.md` for the shared Claude and GPT workflow. Rules and save format are unchanged.
 - **v0.1.11 (in progress on branch `claude/seedkeepers-beta-dec8`):** a garden edition for public beta testing (`npm run build:garden`), with no characters, scenes or story cards and a neutral "Garden notes" voice; clearer squash shade wording after a science check; no zoom on phone text fields; garden edition tests. Rules and save format are unchanged.
+- **v0.1.12 (in progress on branch `claude/seedkeepers-dec10`):** Settings asks the browser to keep saved games, on the player's press, and says what it answered; an accessibility and touch-size sweep of every page in both editions; backups written by v0.1.0 kept as test fixtures that must keep restoring. Rules and save format are unchanged.
 
 See `OPENING.md` to run it, and `docs/TEST-REPORT.md` for what has and hasn't been tested.
 
