@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { playFullGame } from './bot.js';
 import { Game } from './helpers.js';
-import { plotStatus, lotSummary, knowledgeText, tutorialStep, goalText, harvestSummary, evidenceText, attemptText, nextExperiment, answerHelp, cornNextStep, questionBoard } from '../site/js/ui/text.js';
+import { plotStatus, lotSummary, knowledgeText, tutorialStep, goalText, harvestSummary, evidenceText, attemptText, nextExperiment, answerHelp, cornNextStep, questionBoard, openPollinationLine } from '../site/js/ui/text.js';
 import { DOM, Aa } from '../site/js/core/model.js';
 import { hintFor } from '../site/js/ui/story.js';
 
@@ -69,4 +69,9 @@ test('corn next step: a self-pollination test while smooth kernels might hide a 
   assert.match(cornNextStep([lot('smooth', DOM), lot('wrinkled', 4)]), /might be Su\/su.*self-pollinate it/);
   assert.match(cornNextStep([lot('smooth', Aa)]), /plant some of these kernels/);
   assert.match(cornNextStep([lot('wrinkled', 4)]), /plant some of these kernels/);
+});
+
+test('the wind pollinates corn and bees pollinate squash (v0.1.15)', () => {
+  assert.equal(openPollinationLine(0, 1), 'Plot 1 was pollinated by the wind.');
+  assert.equal(openPollinationLine(4, 3), 'Plot 5 was pollinated by bees.');
 });

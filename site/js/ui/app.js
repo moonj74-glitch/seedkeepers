@@ -13,11 +13,12 @@ import {
   PROFILE_NAMES, plantName, plantOrigin, knowledgeText, LOOK_TEXT, harvestSummary, eventText, goalText,
   ANSWERS, REQUESTS, STORIES, STORY_STATUS, lotTitle, lotOrigin, attemptText,
   predictionWords, predictionFeedback, harvestLesson, firstCrossLesson, hiddenTraitText, nextExperiment, answerHelp, OBSERVE_WHEN, lotSummary, cornNextStep,
+  openPollinationLine,
 } from './text.js';
 import { gardenView, seedsView, requestsView, libraryView, settingsView, helpView } from './views.js';
 import { GARDEN } from '../edition.js';
 
-const VERSION = '0.1.14';
+const VERSION = '0.1.15';
 const BADGE = GARDEN ? 'Garden beta' : 'Test candidate';
 const GUIDE = GARDEN ? ['guide', 'Garden notes'] : ['ellie', 'Ellie Begay'];
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
@@ -213,7 +214,7 @@ ctx.nextMorning = () => {
   if (shown.length) parts.push(`${shown.length === 1 ? 'A plant shows its' : `${shown.length} plants show their`} trait.`);
   for (const e of ev) {
     if (e.type === 'observed' && !shown.includes(e)) { const p = getPlant(s, e.plantId); if (p) parts.push(`${plantName(p)} shows: ${LOOK_TEXT[e.look].long}.`); }
-    if (e.type === 'pollinated' && e.mode === 'open') parts.push(`Plot ${e.plot + 1} was wind-pollinated.`);
+    if (e.type === 'pollinated' && e.mode === 'open') parts.push(openPollinationLine(e.plot, getPlant(s, s.plots[e.plot].plantId).crop));
     if (e.type === 'pollinated' && e.mode === 'self') parts.push(`Plot ${e.plot + 1} self-pollinated.`);
     if (e.type === 'withered') parts.push(`The taped flower in plot ${e.plot + 1} withered.`);
   }

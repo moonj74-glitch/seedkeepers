@@ -616,7 +616,7 @@ const HELP = [
   ]],
   ['Crossing beans', [
     'At the bud stage a bean shows its habit: keeps growing ↑ (indeterminate) or stops in flowers ✿ (determinate).',
-    'While it is at buds, you can cross it with another bean at buds or flowers. If you do nothing, it self-pollinates when it flowers. Beans never cross on their own.',
+    'While it is at buds, you can cross it with another bean at buds or flowers. If you do nothing, it self-pollinates when it flowers. In this game, beans never cross on their own. Real beans sometimes do, when bees carry pollen.',
     'Seed coats look alike. Grow the offspring to buds to see what they carry.',
   ]],
   ['Crossing squash', [

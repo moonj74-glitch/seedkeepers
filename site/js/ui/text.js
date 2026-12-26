@@ -557,3 +557,8 @@ export function eventText(e) {
 }
 
 export { DOM };
+
+/** Corn is pollinated by the wind, squash by bees. */
+export function openPollinationLine(plot, crop) {
+  return `Plot ${plot + 1} was pollinated by ${crop === 1 ? 'the wind' : 'bees'}.`;
+}
