@@ -79,15 +79,17 @@ export class Sound {
 export class Reader {
   constructor() { this.last = ''; this.enabled = false; }
   get available() { return typeof globalThis.speechSynthesis !== 'undefined' && typeof globalThis.SpeechSynthesisUtterance !== 'undefined'; }
-  say(text) {
+  // `asked` is for a button that reads this once, whatever the Read aloud setting says.
+  say(text, asked = false) {
     this.last = text;
-    if (!this.enabled || !this.available || !text) return;
+    if (!(this.enabled || asked) || !this.available || !text) return;
     speechSynthesis.cancel();
+    speechSynthesis.resume(); // cancel() leaves a pause in place, and new speech would wait silently behind it
     const u = new SpeechSynthesisUtterance(text);
     u.rate = 0.95;
     speechSynthesis.speak(u);
   }
-  pause() { if (this.available) { if (speechSynthesis.paused) speechSynthesis.resume(); else speechSynthesis.pause(); } }
-  stop() { if (this.available) speechSynthesis.cancel(); }
+  pause() { if (this.available) { if (speechSynthesis.paused) speechSynthesis.resume(); else if (speechSynthesis.speaking) speechSynthesis.pause(); } }
+  stop() { if (this.available) { speechSynthesis.cancel(); speechSynthesis.resume(); } }
   replay() { const t = this.last; this.last = ''; this.say(t); }
 }

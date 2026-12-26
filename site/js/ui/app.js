@@ -17,7 +17,7 @@ import {
 import { gardenView, seedsView, requestsView, libraryView, settingsView, helpView } from './views.js';
 import { GARDEN } from '../edition.js';
 
-const VERSION = '0.1.13';
+const VERSION = '0.1.14';
 const BADGE = GARDEN ? 'Garden beta' : 'Test candidate';
 const GUIDE = GARDEN ? ['guide', 'Garden notes'] : ['ellie', 'Ellie Begay'];
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
@@ -660,7 +660,16 @@ function previewImport(cand) {
 function offerUnsaved(cand, why) {
   setTimeout(() => openDialog({
     title: 'Play without saving?', body: h('div', {}, h('p', {}, why), h('p', {}, 'You can still open this backup in this tab without saving it. Download a backup before closing the tab.')),
-    actions: [{ label: 'Play it without saving', onClick: () => { const r = session.playUnsaved(cand); if (!r.ok) toast(r.error, 'error'); render(); } }],
+    actions: [{ label: 'Play it without saving', onClick: () => { const r = session.playUnsaved(cand); if (r.canExport) losesWork(cand); else if (!r.ok) toast(r.error, 'error'); render(); } }],
+  }), 0);
+}
+
+// The open game has progress that could not be saved: it exists only here.
+function losesWork(cand) {
+  setTimeout(() => openDialog({
+    title: 'Your open game is not saved', body: h('p', {}, `${MESSAGES.saveFailed} If you play the backup now, that progress is lost.`),
+    actions: [{ label: 'Download backup first', primary: true, onClick: () => { ctx.downloadBackup(); return true; } },
+      { label: 'Play the backup and lose it', danger: true, onClick: () => { const r = session.playUnsaved(cand, { discard: true }); if (!r.ok) toast(r.error, 'error'); render(); } }],
   }), 0);
 }
 

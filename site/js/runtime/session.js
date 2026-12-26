@@ -134,6 +134,14 @@ export class GameSession {
     return { ok: true };
   }
 
+  // The newest progress may exist only in this tab, because saving it failed. Never let go of it here.
+  _keepWork() {
+    if (this.mode !== 'persistent' || !this.state) return { ok: true };
+    const r = this.flush();
+    if (this.dirty && r.status !== 'not-saving') return { ok: false, code: 'unsaved-work', error: MESSAGES.saveFailed, canExport: true };
+    return { ok: true };
+  }
+
   _context() {
     return { profileId: this.profileId, activation: this.activation, viewGeneration: this.viewGeneration,
       stateRevision: this.stateRevision, mode: this.mode, locked: this.locked,
@@ -177,7 +185,7 @@ export class GameSession {
     const can = this._canSwitch();
     if (!can.ok) return can;
     this._authorityEpoch = bump(this._authorityEpoch);
-    if (this.mode === 'persistent' && this.profileId !== id) this.flush();
+    if (this.profileId !== id) { const kept = this._keepWork(); if (!kept.ok) return kept; }
     if (this._lock && this._lock.idName !== id) this._releaseLock();
     const info = inspectProfile(this.storage, id);
     if (info.current.status === 'unknown') return { ok: false, code: 'unknown-format', error: 'A newer version of Seedkeepers saved this profile. It was left untouched.' };
@@ -220,7 +228,8 @@ export class GameSession {
     if (!can.ok) return can;
     if (!this.canPersist()) return { ok: false, error: MESSAGES.notSaving };
     this._authorityEpoch = bump(this._authorityEpoch);
-    if (this.mode === 'persistent') this.flush();
+    const kept = this._keepWork();
+    if (!kept.ok) return kept;
     this._releaseLock();
     this.mode = 'none';
     const context = this._context();
@@ -255,8 +264,9 @@ export class GameSession {
 
   async _createFrom(state) {
     this._authorityEpoch = bump(this._authorityEpoch);
+    const kept = this._keepWork();
+    if (!kept.ok) return kept;
     if (!this.canPersist()) {
-      this.flush();
       this._releaseLock();
       this._activate(state, { mode: 'unsaved', profileId: null, localRevision: null });
       return { ok: true, mode: 'unsaved', notice: MESSAGES.notSaving };
@@ -614,11 +624,13 @@ export class GameSession {
   }
 
   // Explicit choice: play an unlocked candidate separately, without saving.
-  playUnsaved(candidate) {
+  // `discard` is the player's own word that newer progress, which could not be saved, may go.
+  playUnsaved(candidate, { discard = false } = {}) {
     if (!candidate.unlocked) return { ok: false, error: MESSAGES.originalPin };
     const can = this._canSwitch();
     if (!can.ok) return can;
-    this.flush();
+    const kept = this._keepWork();
+    if (!kept.ok && !discard) return kept;
     this._releaseLock();
     this._activate(structuredClone(candidate.state), { mode: 'unsaved', profileId: null, localRevision: null });
     this.locked = false;
@@ -631,10 +643,8 @@ export class GameSession {
   deactivate() {
     const can = this._canSwitch();
     if (!can.ok) return can;
-    if (this.mode === 'persistent') {
-      const r = this.flush();
-      if (this.dirty && r.status !== 'not-saving') return { ok: false, error: MESSAGES.saveFailed, canExport: true };
-    }
+    const kept = this._keepWork();
+    if (!kept.ok) return kept;
     this._releaseLock();
     this.activation = bump(this.activation);
     this.viewGeneration = bump(this.viewGeneration);

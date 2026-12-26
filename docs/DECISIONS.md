@@ -159,3 +159,9 @@ PC 97. **Try another question (optional, after all five requests).** SK VERIFYv5
 ## v0.1.13 (2026-12-24, one version again; no change to rules or save format)
 
 95. **Three lines joined.** The game stood in three lines: v0.1.11 with the older-save tests and the PIN rollback of December 23, v0.1.12 (92 to 94 above), and the PC line of November 22 to December 5 (PC 86 to PC 97: how far to strong evidence, honest hints, harvest-first toolbar, trait words on plots, keyboard-only play, the full-shelf choice, mulch taught, request 5's notebook page, Try another question, sharing a backup). They are one now. The garden edition, which the PC line had not known, calls the notebook page "The notebook", because it shows no character names.
+
+## v0.1.14 (2026-12-26, repairs from the December 26 code check; no change to the save format)
+
+96. **What "in progress" means for a request's experiment (item 7).** An eligible attempt is never replaced while its seeds still exist (on an ear, on the shelf or growing) or once anything was observed. If every seed is gone before anything was seen, it can never be answered, so the next qualifying cross takes its place. This also frees a save that was already stuck.
+97. **Progress that could not be saved is never let go in silence.** Playing a backup without saving, starting or restoring a new profile, and opening another profile are refused while the newest progress exists only in the tab. For a backup the player may choose to lose it, after an offer to download it first.
+98. **A refused PIN change puts the policy before it back.** It never falls back to an older PIN: the change was never accepted. If the two copies cannot be put back, the profile stays blocked, as before.

@@ -49,6 +49,12 @@ export function writeSecurityPolicy(storage, id, security, { initialize = false 
     // that would block this profile forever. Put back the exact prior state (no policy).
     if (initialize && old.status === 'missing') {
       try { storage.removeItem(key(id, 'a')); storage.removeItem(key(id, 'b')); } catch { /* stays blocked: fails closed */ }
+    } else if (old.status === 'ok') {
+      // The change was refused, so the policy before it still holds: put both copies back, or the
+      // half-written pair would lock the player out for good.
+      for (const copy of ['a', 'b']) { try { storage.setItem(key(id, copy), old.text); } catch { /* stays blocked: fails closed */ } }
+      const back = readSecurityPolicy(storage, id);
+      if (back.status === 'ok' && back.text === old.text) return { ok: false, kept: true, error: 'The PIN setting could not be saved here, so it stays as it was.' };
     }
     return { ok: false, error: POLICY_ERROR };
   }

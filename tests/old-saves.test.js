@@ -194,7 +194,7 @@ test('a failed policy write during the upgrade leaves the old save untouched and
   later.close();
 });
 
-test('first-policy write that does not land is rolled back to no policy; a change to an existing policy still fails closed', () => {
+test('first-policy write that does not land is rolled back to no policy; a refused change leaves the policy before it in force, or fails closed', () => {
   const id = IDS.tutorial;
   for (const inject of [st => { st.failSet = k => k === slotKey(id, 'security-b'); }, st => { st.garbleSet = k => (k === slotKey(id, 'security-b') ? 'x' : undefined); }]) {
     const st = oldStorage();
@@ -203,8 +203,14 @@ test('first-policy write that does not land is rolled back to no policy; a chang
     assert.equal(readSecurityPolicy(st, id).status, 'missing');
     st.failSet = null; st.garbleSet = null;
     assert.equal(writeSecurityPolicy(st, id, { kind: 'none' }, { initialize: true }).ok, true);
-    // an established policy is never rolled back or removed by a failed change
+    // a change that does not fully land is refused, and the policy before it stays in force
+    const before = readSecurityPolicy(st, id).text;
     st.failSet = k => k === slotKey(id, 'security-b');
+    const refused = writeSecurityPolicy(st, id, { kind: 'none' });
+    assert.equal(refused.ok, false); assert.equal(refused.kept, true);
+    assert.equal(readSecurityPolicy(st, id).text, before);
+    // if even that cannot be put back, nothing opens
+    st.failSet = (k, v) => k === slotKey(id, 'security-b') || v === before;
     assert.equal(writeSecurityPolicy(st, id, { kind: 'none' }).ok, false);
     assert.equal(readSecurityPolicy(st, id).status, 'blocked');
     assert.notEqual(st.getItem(slotKey(id, 'security-a')), null);

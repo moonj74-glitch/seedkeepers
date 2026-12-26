@@ -305,3 +305,7 @@ The browser suites were not run: this environment has no browser and installs no
 ## v0.1.13, one version again (2026-12-24, Claude, claude-opus-5-6)
 
 Linux, Node 22, Chromium; made-up players. `npm test`: 206 of 206. Browser: 5 of 5 and 38 of 38 (35 before, and 3 that came with the PC line). The garden edition's own check found one character name that the PC line had added ("Ellie's notebook"); the garden edition now says "The notebook". Not checked: Windows, Safari, a real phone.
+
+## v0.1.14, repairs from the code check (2026-12-26, Claude, claude-opus-5-6)
+
+Linux, Node 22; made-up gardens. `npm test`: 216 of 216. `tests/code-check.test.js` holds nine new tests; eight fail on v0.1.13, and one checks what must not change. Not checked: Windows, Safari, a real phone, speech by ear.

@@ -656,6 +656,6 @@ export function helpView(ctx) {
     sec.append(h('ul', {}, paras.map(p => h('li', {}, p))));
     wrap.append(sec);
   });
-  wrap.append(makeButton(ctx, 'Read this page aloud', () => ctx.reader.say(HELP.map(([t, p]) => `${t}. ${p.join(' ')}`).join(' ')), { key: 'help-read', always: true }));
+  wrap.append(makeButton(ctx, 'Read this page aloud', () => ctx.reader.say(HELP.map(([t, p]) => `${t}. ${p.join(' ')}`).join(' '), true), { key: 'help-read', always: true, disabled: !ctx.reader.available }));
   return wrap;
 }

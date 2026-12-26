@@ -142,7 +142,8 @@ export function writeCurrent(storage, id, state, { now, expectedLocalRevision = 
   let rotated = false, rotateError = null;
   if (cur.status === 'ok') {
     const prev = readSlotAt(storage, id, 'previous');
-    const due = state.activeMs - cur.slot.previousRotatedAtActiveMs >= ROTATE_ACTIVE_MS || prev.status === 'missing';
+    const due = state.activeMs - cur.slot.previousRotatedAtActiveMs >= ROTATE_ACTIVE_MS || prev.status === 'missing'
+      || state.activeMs < cur.slot.previousRotatedAtActiveMs; // a backup with less play time took this game's place
     if (due && prev.status !== 'unknown') {
       const r = put(storage, slotKey(id, 'previous'), cur.text);
       if (r.ok) { rotated = true; previousRotatedAtActiveMs = state.activeMs; } else rotateError = r.error;

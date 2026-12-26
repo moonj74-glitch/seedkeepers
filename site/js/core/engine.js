@@ -371,6 +371,12 @@ function pollinate(s, i, mode, donorIds, events) {
   startAttempt(s, plot.pollination, mother, events);
 }
 
+// Can this batch still show something? Its seeds are on an ear, on the shelf, or growing.
+function batchAlive(s, batchId) {
+  return s.plots.some(pl => pl && ((pl.pollination && pl.pollination.batchId === batchId) || getPlant(s, pl.plantId).batchId === batchId))
+    || s.lots.some(l => l.batchId === batchId);
+}
+
 function startAttempt(s, pol, mother, events) {
   if (pol.tutorial || pol.testKind === 'none') return;
   const tp = getPlant(s, pol.testParentId);
@@ -384,7 +390,10 @@ function startAttempt(s, pol, mother, events) {
   } else return;
   const req = s.requests[ri];
   if (req.status !== 'available') return;
-  if (req.attempt && req.attempt.eligible && req.attempt.answer === null) return;
+  // An experiment under way is kept. One whose seeds are all gone before anything was seen can never be
+  // answered, so a new one takes its place (this also frees a save that was already stuck).
+  const old = req.attempt;
+  if (old && old.eligible && old.answer === null && (old.observed > 0 || batchAlive(s, old.batchId))) return;
   req.attempt = { parentId: tp.id, batchId: pol.batchId, kind: pol.testKind, eligible, observed: 0, recessives: 0, answer: null };
   events.push({ type: 'attempt', request: ri + 1, eligible });
 }

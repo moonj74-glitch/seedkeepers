@@ -309,8 +309,9 @@ function moreForStrong(n, m) {
 export function testOutcome(p) {
   const Q = QUESTIONS[p.crop];
   const { n, m, recessiveSeen } = p.evidence;
-  if (recessiveSeen || p.possibilities === Aa) return { kind: 'carrier', answer: 'Yes', text: `A ${Q.rec} offspring appeared. A recessive offspring needs a copy from both parents, so ${plantName(p)} carries one. Known: ${genotypeText(p.crop, Aa)} (carrier).` };
+  if (recessiveSeen) return { kind: 'carrier', answer: 'Yes', text: `A ${Q.rec} offspring appeared. A recessive offspring needs a copy from both parents, so ${plantName(p)} carries one. Known: ${genotypeText(p.crop, Aa)} (carrier).` };
   if (isStrongEvidence(n, m)) return { kind: 'strong', answer: 'Strong evidence: no', text: `${n + m} offspring, and not one ${Q.rec}. ${LINES.strong}` };
+  if (p.possibilities === Aa) return { kind: 'known', answer: 'Yes', text: `${knowledgeText(p.crop, p)}, from what its family already showed.` };
   if (p.possibilities === AA) return { kind: 'known', answer: 'No', text: `${knowledgeText(p.crop, p)}, from what its family already showed.` };
   if (n || m) {
     const left = moreForStrong(n, m);
@@ -331,7 +332,8 @@ export function questionBoard(s, crop) {
   s.plots.forEach((pl, i) => {
     if (!pl) return;
     const p = getPlant(s, pl.plantId);
-    if (p.crop !== crop || tested.has(p.id) || !unknown(p.possibilities)) return;
+    // Once its flower is pollinated, a plant can no longer be crossed.
+    if (p.crop !== crop || pl.pollination || tested.has(p.id) || !unknown(p.possibilities)) return;
     if (p.observed && isDominantLook(p.look) && p.possibilities === DOM) candidates.push({ plot: i, plantId: p.id, text: `Plot ${i + 1}: ${plantName(p)}, ${LOOK_TEXT[p.look].label}. ${knowledgeText(crop, p)}.` });
     else if (!p.observed) candidates.push({ plot: i, plantId: p.id, waiting: true, text: `Plot ${i + 1}: ${plantName(p)}, trait not seen yet. ${OBSERVE_WHEN[crop]}` });
   });

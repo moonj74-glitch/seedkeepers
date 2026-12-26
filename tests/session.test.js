@@ -55,11 +55,24 @@ test('PIN policy remains committed when the progress write fails', async () => {
   deps.storage.failSet = null; s.close(); peer.close();
 });
 
-test('partial policy writes block all access and never report a successful PIN change', async () => {
+test('a PIN change that only half saves is refused and never locks the player out', async () => {
+  const { deps, make } = env();
+  const s = make(); await s.newProfile(); const id = s.profileId;
+  deps.storage.failSet = k => k === slotKey(id, 'security-b');
+  const r = await s.setPin(s.gesture(), '2468');
+  assert.equal(r.ok, false); assert.match(r.error, /stays as it was/);
+  assert.equal(readSecurityPolicy(deps.storage, id).security.kind, 'none');
+  assert.equal(s.exportSaveCode().ok, true); assert.equal(act(s, 'skipTutorial').ok, true);
+  deps.storage.failSet = null; s.close();
+  const again = make(); assert.equal((await again.openProfile(id)).ok, true); assert.equal(again.locked, false); again.close();
+});
+
+test('partial policy writes that cannot be put back block all access and never report a successful PIN change', async () => {
   const { deps, make } = env();
   const s = make(); await s.newProfile(); const id = s.profileId;
   const peer = make(); await peer.openProfile(id);
-  deps.storage.failSet = k => k === slotKey(id, 'security-b');
+  const before = readSecurityPolicy(deps.storage, id).text;
+  deps.storage.failSet = (k, v) => k === slotKey(id, 'security-b') || v === before;
   assert.equal((await s.setPin(s.gesture(), '2468')).ok, false);
   assert.equal(readSecurityPolicy(deps.storage, id).status, 'blocked');
   assert.equal(s.exportSaveCode().ok, false); assert.equal(peer.exportSaveCode().ok, false);
