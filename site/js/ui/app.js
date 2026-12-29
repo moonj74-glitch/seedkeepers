@@ -186,6 +186,11 @@ function shelfFull(message, type) {
 }
 
 ctx.setSetting = (key, value) => {
+  if (key === 'gardenView' && session.mode === 'readonly') {
+    ui.localGardenView = value;
+    render();
+    return;
+  }
   const settings = { ...session.state.profile.settings, [key]: value };
   act('setSettings', { settings }, { quiet: true });
 };
@@ -497,7 +502,13 @@ ctx.shareSeed = lot => {
 
 ctx.importSeed = code => {
   const r = session.importSeedCode(session.gesture(), code.length <= 256 ? code.trim() : code);
-  if (!r.ok) { toast(r.error || 'That Seed Code could not be used.', 'error'); sound.play('error'); render(); return r; }
+  if (!r.ok) {
+    if (r.code === 'capacity') shelfFull(r.error, 'acceptGift');
+    else toast(r.error || 'That Seed Code could not be used.', 'error');
+    sound.play('error');
+    return r;
+  }
+  ui.seedDraft = '';
   trackActive();
   sound.play('plant');
   toast('Gift seed added to your shelf.');
@@ -819,6 +830,11 @@ function applySettings() {
 
 function render() {
   session.refreshSecurity({ notify: false });
+  if (ui.activation !== session.activation) {
+    Object.assign(ui, { activation: session.activation, plot: null, shelfCrop: 0, favOnly: false,
+      shelfSort: 'new', shelfLimit: 40, lotMore: null, seedDraft: '', plotChoices: new Map(),
+      localGardenView: null, question: null, questionClosed: false, nextClosed: false });
+  }
   const app = document.getElementById('app');
   const focusKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
   // A control used inside the plot panel often disappears after it acts (e.g. "Plant one here").
@@ -1030,7 +1046,22 @@ ctx.applyUpdate = () => {
 // ------------------------------------------------------------------ lifecycle
 
 if (window.self === window.top) {
-session.onChange(kind => { if (kind === 'authority' || kind === 'save') { if (kind === 'authority' && session.locked) { activeImport?.cancel(); document.getElementById('dlg')?.close(); } if (!dialogOpen() || kind === 'authority') render(); } });
+session.onChange(kind => {
+  if (kind === 'save') {
+    if (!session.state || session.locked) return;
+    // A save acknowledgement must never replace an activity or erase an input.
+    const status = document.querySelector('header .status:not(.day)');
+    if (status) status.replaceWith(header().querySelector('.status:not(.day)'));
+    document.querySelector('#app > .notices')?.replaceWith(notices());
+  } else if (kind === 'authority' || kind === 'restored') {
+    if (session.locked || kind === 'restored') {
+      activeImport?.cancel();
+      document.getElementById('dlg')?.close();
+    }
+    if (kind === 'restored') ui.view = 'garden';
+    render();
+  }
+});
 window.addEventListener('storage', ev => { if (ev.key === null || ev.key?.startsWith(`seedkeepers:${session.profileId}:security-`)) session.refreshSecurity(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { session.pageHide(); sound.suspend(); }

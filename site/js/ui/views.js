@@ -128,6 +128,7 @@ function questionCard(ctx) {
 
 export function gardenView(ctx) {
   const s = ctx.session.state;
+  const view = ctx.session.mode === 'readonly' && ctx.ui.localGardenView || s.profile.settings.gardenView;
   const tut = s.tutorial === 'not-started' || tutorialActive(s);
   const step = tut ? tutorialStep(s) : null;
   const wrap = h('div', { class: 'stack' });
@@ -142,10 +143,10 @@ export function gardenView(ctx) {
     makeButton(ctx, 'Water all', () => ctx.act('waterAll', {}, { sound: 'water' }), { key: 'water-all', disabled: tut || !needing || s.waterUsed >= 6 }),
     makeButton(ctx, `Harvest all ready${ripeCount ? ` (${ripeCount})` : ''}`, () => ctx.harvestAll(), { key: 'harvest-all', disabled: !ripeCount, cls: (harvestFirst ? 'primary' : '') + (step && step.target === 'harvestAll' ? ' guide-target' : '') }),
     h('span', { class: 'water', 'aria-live': 'off' }, tut ? 'The guide gives full water.' : `Water: ${6 - s.waterUsed} of 6 left`),
-    makeButton(ctx, s.profile.settings.gardenView === 'list' ? 'Picture view' : 'List view', () => ctx.setSetting('gardenView', s.profile.settings.gardenView === 'grid' ? 'list' : 'grid'), { key: 'view-toggle', always: true })));
+    makeButton(ctx, view === 'list' ? 'Picture view' : 'List view', () => ctx.setSetting('gardenView', view === 'grid' ? 'list' : 'grid'), { key: 'view-toggle', always: true })));
   // The plots come first, so on a phone the garden is on the first screen; longer guidance follows.
   const layout = h('div', { class: 'garden-layout' });
-  layout.append(s.profile.settings.gardenView === 'list' ? gardenList(ctx) : gardenGrid(ctx, step));
+  layout.append(view === 'list' ? gardenList(ctx) : gardenGrid(ctx, step));
   layout.append(plotPanel(ctx));
   wrap.append(layout);
   if (!tut) {
@@ -375,6 +376,9 @@ export function seedsView(ctx) {
   }
   wrap.append(h('section', { 'aria-label': 'Get seeds' }, h('h2', {}, 'Get seeds'), packets));
   const codeInput = h('input', { type: 'text', id: 'seed-code', maxlength: 256, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'SK1-…' });
+  codeInput.value = ui.seedDraft || '';
+  codeInput.setAttribute('data-key', 'seed-code');
+  codeInput.addEventListener('input', () => { ui.seedDraft = codeInput.value; });
   wrap.append(h('section', { class: 'card', 'aria-label': 'Add a Seed Code' },
     h('label', { for: 'seed-code' }, 'Got a Seed Code from a friend? Enter it to add one gift seed.'),
     h('div', { class: 'row' }, codeInput, makeButton(ctx, 'Add seed', () => { const r = ctx.importSeed(codeInput.value); if (r && r.ok) codeInput.value = ''; }, { key: 'seed-add', disabled: tut }))));
@@ -396,8 +400,11 @@ export function seedsView(ctx) {
   for (const lot of lots.slice(0, limit)) {
     const sum = lotSummary(s, lot);
     const fav = favRank(s, lot);
-    const sel = h('select', { 'aria-label': `Plot for ${sum.title}`, disabled: !empties.length || tut || !s.unlocked[lot.crop - 1] },
-      empties.length ? empties.map(i => h('option', { value: String(i) }, `Plot ${i + 1}`)) : h('option', {}, 'Plots full'));
+    const choice = `${lot.batchId}-${lot.look}`;
+    const selectedPlot = ui.plotChoices?.get(choice);
+    const sel = h('select', { 'data-key': 'lot-select-' + choice, 'aria-label': `Plot for ${sum.title}`, disabled: !empties.length || tut || !s.unlocked[lot.crop - 1] },
+      empties.length ? empties.map(i => h('option', { value: String(i), selected: i === selectedPlot }, `Plot ${i + 1}`)) : h('option', {}, 'Plots full'));
+    sel.addEventListener('change', () => { ui.plotChoices.set(choice, Number(sel.value)); });
     list.append(h('article', { class: 'card lot', 'aria-label': sum.title },
       h('div', { class: 'ico', svg: lotIcon(lot) }),
       h('div', {},
@@ -432,7 +439,7 @@ export function seedsView(ctx) {
 export function requestsView(ctx) {
   const s = ctx.session.state;
   const wrap = h('div', { class: 'stack' }, h('h1', {}, 'Requests'));
-  const open = s.requests.map((r, i) => [r, i]).filter(([r]) => r.status === 'available').slice(0, 3);
+  const open = s.requests.map((r, i) => [r, i]).filter(([r]) => r.status === 'available');
   const done = s.requests.map((r, i) => [r, i]).filter(([r]) => r.status === 'complete');
   const lockedIdx = s.requests.map((r, i) => (r.status === 'locked' ? i : -1)).filter(i => i >= 0);
   const locked = lockedIdx.length;
