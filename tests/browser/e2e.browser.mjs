@@ -228,8 +228,12 @@ await check('first cross: parents named, prediction offered and compared, second
     assert.equal(await fin.getByText(/^You predicted/).count(), 1, 'the shared prediction is compared once');
     assert.ok(await overflow() <= 1, 'no horizontal scroll in the reveal');
     await press(page.locator('dialog[open] .dlg-actions button.ghost'));
-    const after = await closeDialogs(page); // the guide wrap-up scene (v0.1.2), then the story card
-    assert.deepEqual(after.slice(0, 2), ['What the guide showed', 'Story card: Teosinte']);
+    for (const title of ['What the guide showed', 'Story card: Teosinte', 'The bean shelf is open']) {
+      const dlg = page.locator('dialog[open]');
+      await dlg.waitFor();
+      assert.equal(await dlg.locator('h2').textContent(), title);
+      await dialogClose(page);
+    }
     const card = page.locator('details.next-experiment');
     assert.equal(await card.getAttribute('open'), '');
     assert.match(await card.textContent(), /bag the ear.*self-pollination.*test cross/);
@@ -337,7 +341,9 @@ await check('returning player: reopening a garden says what is ready to harvest'
   const page = await openPage(ctx, srv.url);
   await restoreFile(page, fixtures.ripe);
   await btn(page, 'Restore as a new profile').click();
-  await closeDialogs(page);
+  await page.getByRole('dialog', { name: 'Restore this backup?' }).waitFor({ state: 'hidden' });
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
+  await page.waitForFunction(() => globalThis.__seedkeepers.session.mode === 'persistent');
   const s = await state(page);
   await page.reload();
   await page.waitForSelector('main#main');

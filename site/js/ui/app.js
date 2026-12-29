@@ -647,11 +647,25 @@ function previewImport(cand) {
     body.append(lab, input);
   }
   const commit = async (confirm, extra = {}) => {
-    const r = await session.commitImport(confirm, cand, extra);
+    const dlg = document.getElementById('dlg');
+    const buttons = [...dlg.querySelectorAll('.dlg-actions button:enabled')];
+    const hold = event => event.preventDefault();
+    dlg.addEventListener('cancel', hold);
+    for (const button of buttons) button.disabled = true;
+    let r;
+    try { r = await session.commitImport(confirm, cand, extra); }
+    finally {
+      dlg.removeEventListener('cancel', hold);
+      for (const button of buttons) button.disabled = false;
+    }
     if (r.ok) { ui.view = 'garden'; ui.plot = null; toast(r.target === 'new' ? 'Backup restored as a new profile.' : 'Backup restored into this profile.'); render(); return undefined; }
     err.textContent = r.error;
     if (r.canPlayUnsaved) offerUnsaved(cand, r.error);
-    return r.code === 'stale' ? undefined : true;
+    if (r.code === 'stale') {
+      for (const button of document.querySelectorAll('#dlg .dlg-actions button:not(.ghost)')) button.disabled = true;
+      document.querySelector('#dlg .ghost')?.focus();
+    }
+    return true;
   };
   const actions = [{ label: 'Restore as a new profile', primary: true, onClick: () => commit(confirmNew) }];
   if (canReplace) actions.push({ label: `Replace "${PROFILE_NAMES[s.profile.labelPreset - 1]}"`, danger: true, onClick: () => commit(confirmCur, { currentPin: curPin ? curPin.value : undefined }) });
