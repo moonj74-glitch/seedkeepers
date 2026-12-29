@@ -386,6 +386,7 @@ export function seedsView(ctx) {
     [[0, 'All'], [1, 'Corn'], [2, 'Beans'], [3, 'Squash']].map(([c, l]) => makeButton(ctx, l, () => { ui.shelfCrop = c; ctx.render(); }, { pressed: ui.shelfCrop === c, key: `filter-${c}`, always: true })),
     makeButton(ctx, '★ Favorites only', () => { ui.favOnly = !ui.favOnly; ctx.render(); }, { pressed: ui.favOnly, key: 'filter-fav', always: true }));
   const sortSel = h('select', { id: 'shelf-sort' }, [['new', 'Newest first'], ['old', 'Oldest first'], ['count', 'Most seeds'], ['crop', 'By crop']].map(([v, l]) => h('option', { value: v, selected: (ui.shelfSort || 'new') === v }, l)));
+  sortSel.setAttribute('data-key', 'shelf-sort');
   sortSel.addEventListener('change', () => { ui.shelfSort = sortSel.value; ctx.render(); });
   const unseen = s.lots.filter(l => !l.revealed).length;
   wrap.append(h('h2', {}, 'Your seed lots'), filters, h('div', { class: 'row' }, h('label', { for: 'shelf-sort', class: 'inline' }, 'Sort '), sortSel,
@@ -541,12 +542,13 @@ export function settingsView(ctx) {
   const wrap = h('div', { class: 'stack' }, h('h1', {}, 'Settings'));
   const range = (key, label) => {
     const id = `set-${key}`;
-    const input = h('input', { type: 'range', id, min: '0', max: '100', step: '10', value: String(set[key]), disabled: ro });
+    const input = h('input', { type: 'range', id, 'data-key': id, min: '0', max: '100', step: '10', value: String(set[key]), disabled: ro });
     input.addEventListener('change', () => ctx.setSetting(key, Number(input.value)));
     return h('label', { for: id }, `${label}: ${set[key]}%`, input);
   };
   const toggle = (key, label) => makeButton(ctx, `${label}: ${set[key] ? 'on' : 'off'}`, () => ctx.setSetting(key, !set[key]), { pressed: set[key], key: `set-${key}` });
   const textSel = h('select', { id: 'set-text', disabled: ro }, [100, 125, 150, 175, 200].map(v => h('option', { value: String(v), selected: v === set.text }, `${v}%`)));
+  textSel.setAttribute('data-key', 'set-text');
   textSel.addEventListener('change', () => ctx.setSetting('text', Number(textSel.value)));
   wrap.append(h('section', { class: 'card stack', 'aria-label': 'Sound and display' }, h('h2', {}, 'Sound and display'),
     range('music', 'Music'), range('effects', 'Sound effects'),
@@ -556,6 +558,7 @@ export function settingsView(ctx) {
     ctx.reader.available ? null : h('p', { class: 'small muted' }, 'Read aloud is not available in this browser.')));
   // profile
   const nameSel = h('select', { id: 'set-name', disabled: ro }, PROFILE_NAMES.map((n, k) => h('option', { value: String(k + 1), selected: k + 1 === s.profile.labelPreset }, n)));
+  nameSel.setAttribute('data-key', 'set-name');
   nameSel.addEventListener('change', () => ctx.act('setProfile', { labelPreset: Number(nameSel.value), iconPreset: s.profile.iconPreset }));
   wrap.append(h('section', { class: 'card stack', 'aria-label': 'Profile' }, h('h2', {}, 'Profile'),
     h('label', { for: 'set-name' }, 'Profile name', nameSel),

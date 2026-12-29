@@ -52,7 +52,7 @@ export function openDialog({ title, body, actions = [], onClose, wide = false, l
     document.dispatchEvent(new Event('sk-dialog-closed'));
   };
   dlg.showModal();
-  const first = dlg.querySelector('.dlg-body input, .dlg-body select, .dlg-body button, .dlg-actions button');
+  const first = dlg.querySelector('.dlg-body input, .dlg-body textarea, .dlg-body select, .dlg-body button, .dlg-actions button');
   first?.focus();
   return { close, el: dlg };
 }

@@ -204,7 +204,12 @@ ctx.keepStorage = async () => {
   if (ui.view === 'settings') render();
 };
 
-ctx.go = view => { ui.view = view; render(); document.getElementById('main')?.focus(); };
+ctx.go = view => {
+  ui.view = view;
+  render();
+  document.getElementById('main')?.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+};
 ctx.focusPanel = () => { const p = document.getElementById('plot-panel'); if (p && window.matchMedia('(max-width: 899px)').matches) p.scrollIntoView({ block: 'start' }); };
 
 ctx.nextMorning = () => {
@@ -580,7 +585,8 @@ ctx.copyBackup = async () => {
 };
 
 ctx.restoreFromFile = () => {
-  const input = h('input', { type: 'file', accept: '.txt,text/plain', class: 'sr-only', 'aria-label': 'Choose a backup file' });
+  const input = h('input', { type: 'file', accept: '.txt,text/plain', class: 'sr-only', tabindex: '-1', 'aria-label': 'Choose a backup file' });
+  input.addEventListener('cancel', () => input.remove(), { once: true });
   input.addEventListener('change', async () => {
     const f = input.files && input.files[0];
     input.remove();
