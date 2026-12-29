@@ -856,7 +856,7 @@ function profilesScreen() {
     const info = h('div', {}, h('h2', {}, name, p.protected ? ' 🔒' : ''));
     if (p.status === 'ok') {
       info.append(h('p', { class: 'small' }, `Morning ${p.morning} · ${p.requestsDone} of 5 requests · saved ${new Date(p.savedAtMs).toLocaleString()}`));
-      if (!p.listed) info.append(h('p', { class: 'small' }, 'Found progress that was not in your list.'), h('button', { type: 'button', onclick: () => { session.registerFound(p.id); render(); } }, 'Add to list'));
+      if (!p.listed) info.append(h('p', { class: 'small' }, 'Found progress that was not in your list.'), h('button', { type: 'button', onclick: async () => { await session.registerFound(p.id); render(); } }, 'Add to list'));
       info.append(h('button', { type: 'button', class: 'primary', 'data-key': `open-${p.id}`, onclick: () => openProfile(p.id) }, `Open ${name}`));
     } else if (p.status === 'unknown') {
       info.append(h('p', { class: 'small' }, 'Saved by a newer version of Seedkeepers. It was left untouched.'));

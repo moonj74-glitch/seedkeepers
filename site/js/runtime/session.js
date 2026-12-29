@@ -58,7 +58,7 @@ export class GameSession {
 
   // ------------------------------------------------------------ capabilities
 
-  storageWorks() {
+  storageWorks(probe = null) {
     if (!this.storage) return false;
     try {
       const k = 'seedkeepers:probe';
@@ -66,7 +66,10 @@ export class GameSession {
       const ok = this.storage.getItem(k) === '1';
       this.storage.removeItem(k);
       return ok;
-    } catch { return false; }
+    } catch (error) {
+      if (probe && error?.name === 'QuotaExceededError') probe.full = true;
+      return false;
+    }
   }
   canPersist() { return !!this.locks && this.storageWorks(); }
 
@@ -187,9 +190,9 @@ export class GameSession {
     const can = this._canSwitch();
     if (!can.ok) return can;
     this._authorityEpoch = bump(this._authorityEpoch);
-    if (this.profileId !== id) { const kept = this._keepWork(); if (!kept.ok) return kept; }
-    if (this._lock && this._lock.idName !== id) this._releaseLock();
+    if (this.dirty || this.profileId !== id) { const kept = this._keepWork(); if (!kept.ok) return kept; }
     const info = inspectProfile(this.storage, id);
+    if (info.current.status === 'unavailable') return { ok: false, code: 'unavailable', error: 'Storage is not available.' };
     if (info.current.status === 'unknown') return { ok: false, code: 'unknown-format', error: 'A newer version of Seedkeepers saved this profile. It was left untouched.' };
     if (info.current.status !== 'ok') {
       const p = readSecurityPolicy(this.storage, id);
@@ -197,19 +200,40 @@ export class GameSession {
       return { ok: false, code: 'needs-recovery', error: "This profile's latest save can't be read.", options: info.options, status: info.current.status, protected: p.security.kind === 'pin' };
     }
     let lock = this._lock && this._lock.idName === id ? this._lock : null;
-    if (!lock && this.canPersist()) {
+    if (!lock && this.locks) {
+      const probe = {};
+      if (!this.storageWorks(probe)) {
+        // Existing progress is readable even when a one-character write fails.
+        if (probe.full) return this._adopt(id, null, info, true);
+        return { ok: false, error: MESSAGES.notSaving };
+      }
       const context = this._context();
       lock = await this._acquire(id);
       // A reloaded page, or a tab closed just before, can keep the lock for over a second
       // (measured about 1.3 s in Chromium on Windows). Wait briefly before opening read-only.
       if (!lock && this.reloadGraceMs && this._contextFresh(context)) lock = await this._acquire(id, this.reloadGraceMs);
       if (!this._contextFresh(context)) { if (lock) lock.release(); return this._staleAuthority(); }
-      if (lock) this._lock = lock;
     }
+    return this._adopt(id, lock, info);
+  }
+
+  _adopt(id, lock, info, unsaved = false) {
+    try {
+      return this._openVerified(id, lock, info, unsaved);
+    } finally {
+      if (lock && this._lock !== lock) lock.release();
+    }
+  }
+
+  _openVerified(id, lock, info, unsaved = false) {
     // re-read after acquiring authority, in case another tab saved meanwhile
     const fresh = lock ? inspectProfile(this.storage, id).current : info.current;
-    if (fresh.status !== 'ok') return { ok: false, code: 'needs-recovery', error: "This profile's latest save can't be read.", options: info.options };
-    const mode = !this.canPersist() ? 'unsaved' : lock ? 'persistent' : 'readonly';
+    if (fresh.status !== 'ok') {
+      if (fresh.status === 'unavailable') return { ok: false, code: 'unavailable', error: 'Storage is not available.' };
+      if (fresh.status === 'unknown') return { ok: false, code: 'unknown-format', error: 'A newer version of Seedkeepers saved this profile. It was left untouched.' };
+      return { ok: false, code: 'needs-recovery', error: "This profile's latest save can't be read.", options: info?.options };
+    }
+    const mode = lock ? 'persistent' : this.locks && !unsaved ? 'readonly' : 'unsaved';
     let policy = readSecurityPolicy(this.storage, id);
     // Upgrade only a readable pre-policy current save under its exclusive lock.
     // A marked save or recovery path must never infer policy from old progress.
@@ -217,9 +241,12 @@ export class GameSession {
       const p = writeSecurityPolicy(this.storage, id, fresh.state.security, { initialize: true });
       if (p.ok) policy = p;
     }
-    if (policy.status !== 'ok') { this._releaseLock(); return { ok: false, error: POLICY_ERROR }; }
-    if (mode === 'persistent') writeSession(this.storage, id, fresh.text);
+    if (policy.status !== 'ok') return { ok: false, error: POLICY_ERROR };
+    const opening = mode === 'persistent' ? writeSession(this.storage, id, fresh.text) : null;
+    if (this._lock !== lock) this._releaseLock();
+    this._lock = lock;
     this._activate({ ...fresh.state, security: policy.security }, { mode, profileId: id, localRevision: fresh.slot.localRevision });
+    if (opening && !opening.ok) this.notice = this.openingWarning = opening.error;
     this._listenTabs(id);
     if (lock && !fresh.slot.policyRequired) { this.dirty = true; this.flush(); }
     return { ok: true, mode, needsPin: this.locked };
@@ -232,28 +259,37 @@ export class GameSession {
     this._authorityEpoch = bump(this._authorityEpoch);
     const kept = this._keepWork();
     if (!kept.ok) return kept;
-    this._releaseLock();
-    this.mode = 'none';
     const context = this._context();
-    const lock = await this._acquire(id);
-    if (!this._contextFresh(context)) { if (lock) lock.release(); return this._staleAuthority(); }
+    const lock = this._lock?.idName === id ? this._lock : await this._acquire(id);
+    const release = () => { if (lock && lock !== this._lock) lock.release(); };
+    if (!this._contextFresh(context)) { release(); return this._staleAuthority(); }
     if (!lock) return { ok: false, error: MESSAGES.readOnly };
     const policy = readSecurityPolicy(this.storage, id);
-    if (policy.status !== 'ok') { lock.release(); return { ok: false, error: POLICY_ERROR }; }
+    if (policy.status !== 'ok') { release(); return { ok: false, error: POLICY_ERROR }; }
     if (policy.security.kind === 'pin') {
       let matches = false;
       try { matches = await checkPin(policy.security, pin, this.cryptoImpl); }
-      catch (e) { lock.release(); return { ok: false, error: e.message }; }
-      if (!this._contextFresh(context) || readSecurityPolicy(this.storage, id).text !== policy.text) { lock.release(); return this._staleAuthority(); }
-      if (!matches) { lock.release(); return { ok: false, error: MESSAGES.wrongPin }; }
+      catch (e) { release(); return { ok: false, error: e.message }; }
+      if (!this._contextFresh(context) || readSecurityPolicy(this.storage, id).text !== policy.text) { release(); return this._staleAuthority(); }
+      if (!matches) { release(); return { ok: false, error: MESSAGES.wrongPin }; }
     }
     const r = recoverFrom(this.storage, id, source, { now: this.now(), authorizedPolicy: policy.text });
-    if (r.status !== 'verified') { lock.release(); return { ok: false, error: r.error || 'Recovery did not finish.' }; }
-    this._lock = lock;
-    return this.openProfile(id);
+    if (r.status !== 'verified') { release(); return { ok: false, error: r.error || 'Recovery did not finish.' }; }
+    return this._adopt(id, lock);
   }
 
-  registerFound(id) { return registerProfile(this.storage, id); }
+  async _withIndex(fn) {
+    if (!this.locks) return { ok: false, error: MESSAGES.notSaving };
+    return this.locks.request('seedkeepers:profiles', { mode: 'exclusive' }, async () => {
+      const result = fn();
+      // Other renderers may still see their cached localStorage at lock handoff.
+      // Keep the queue closed for a propagation window, not a durability guarantee.
+      if (typeof window !== 'undefined') await new Promise(done => setTimeout(done, 30));
+      return result;
+    });
+  }
+
+  registerFound(id) { return this._withIndex(() => registerProfile(this.storage, id)); }
 
   async newProfile({ labelPreset = 1, iconPreset = 1 } = {}) {
     const can = this._canSwitch();
@@ -264,11 +300,12 @@ export class GameSession {
     return this._createFrom(state);
   }
 
-  async _createFrom(state) {
+  async _createFrom(state, requireSave = false) {
     this._authorityEpoch = bump(this._authorityEpoch);
     const kept = this._keepWork();
     if (!kept.ok) return kept;
     if (!this.canPersist()) {
+      if (requireSave) return { ok: false, code: 'no-authority', error: MESSAGES.notSaving };
       this._releaseLock();
       this._activate(state, { mode: 'unsaved', profileId: null, localRevision: null });
       return { ok: true, mode: 'unsaved', notice: MESSAGES.notSaving };
@@ -278,13 +315,16 @@ export class GameSession {
     const lock = await this._acquire(id);
     if (!this._contextFresh(context)) { if (lock) lock.release(); return this._staleAuthority(); }
     if (!lock) return { ok: false, error: 'Could not reserve the new profile.' };
-    const r = createProfile(this.storage, state, { id, now: this.now() });
-    if (r.status !== 'verified') { lock.release(); return { ok: false, code: r.status, error: r.error, id: r.id }; }
-    if (this.mode === 'persistent') this.flush();
-    this._releaseLock();
-    this.mode = 'none';
-    this._lock = lock;
-    return this.openProfile(id);
+    try {
+      return await this._withIndex(() => {
+        if (!this._contextFresh(context)) return this._staleAuthority();
+        const r = createProfile(this.storage, state, { id, now: this.now() });
+        if (r.status !== 'verified') return { ok: false, code: r.status, error: r.error, id: r.id };
+        return this._openVerified(id, lock);
+      });
+    } finally {
+      if (this._lock !== lock) lock.release();
+    }
   }
 
   // ------------------------------------------------------------ PIN gate
@@ -495,8 +535,7 @@ export class GameSession {
     const lock = await this._acquire(id, timeoutMs);
     if (!this._contextFresh(context) || this._lock) { if (lock) lock.release(); return this._staleAuthority(); }
     if (!lock) return { ok: false, error: 'The other tab still has this profile open.' };
-    this._lock = lock;
-    return this.openProfile(id);
+    return this._adopt(id, lock);
   }
 
   // ------------------------------------------------------------ PIN changes
@@ -653,8 +692,7 @@ export class GameSession {
     }
     if (confirm.target === 'new') {
       if (!this._confirmFresh(confirm, candidate)) return { ok: false, code: 'stale', error: 'Something changed since you chose this backup. Nothing was imported.' };
-      if (!this.canPersist()) return { ok: false, code: 'no-authority', error: MESSAGES.notSaving, canPlayUnsaved: true };
-      const r = await this._createFrom(structuredClone(candidate.state));
+      const r = await this._createFrom(structuredClone(candidate.state), true);
       if (r.ok) this.locked = false; // the original PIN was just entered
       return r.ok ? { ok: true, target: 'new', mode: r.mode } : { ...r, canPlayUnsaved: true };
     }
