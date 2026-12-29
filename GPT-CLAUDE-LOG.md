@@ -2,6 +2,14 @@
 
 Newest entry first. Each entry: date, who, branch and commit, what changed, what's next, what's needed.
 
+## 2026-12-28, Claude (claude-opus-5-6), seat "123 - Video Game Master Claude", branch `claude/20261228-px11-joined`
+
+**Started from:** Perplexity's job 11, `perplexity/20261228-px11-progress-repairs` at a5560f7, on v0.1.15.
+
+**Changed (v0.1.16):** its five repairs joined as they are: unsaved progress and backups whose writing is in doubt, who owns a profile, a readable save on a full device, restore after a confirmation, choices kept in activities, keyboard focus. No story or teaching words changed. `site/sw.js` rebuilt.
+
+**Checked here:** pressing something and leaving the page in the same moment gave the same save as a slow close, in 5 made-up games; only the profile ids differ. Not on the web; the story and Ellie's scenes still wait for their reviews.
+
 ## 2026-12-11, Claude Code (cloud), branch `claude/seedkeepers-dec10`
 
 **Started from:** `claude/seedkeepers-beta-dec8` at da63e7b (v0.1.11), the newest branch. Job: build what doesn't wait on Jason while he's away. The plan in `CLAUDE.md` says everything SKv40 asks the code to do is built, so this run took save safety, accessibility and phone robustness, with no rule, save-format, story or character changes.

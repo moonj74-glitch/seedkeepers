@@ -18,7 +18,7 @@ import {
 import { gardenView, seedsView, requestsView, libraryView, settingsView, helpView } from './views.js';
 import { GARDEN } from '../edition.js';
 
-const VERSION = '0.1.15';
+const VERSION = '0.1.16';
 const BADGE = GARDEN ? 'Garden beta' : 'Test candidate';
 const GUIDE = GARDEN ? ['guide', 'Garden notes'] : ['ellie', 'Ellie Begay'];
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
