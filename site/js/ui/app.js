@@ -715,9 +715,9 @@ ctx.pinRemove = () => {
 };
 
 ctx.switchProfile = () => {
-  const go = () => { const r = session.deactivate(); if (!r.ok) { toast(r.error, 'error'); return; } ui.view = 'garden'; ui.plot = null; render(); };
-  if (session.mode === 'unsaved' && session.state) {
-    openDialog({ title: 'Leave this unsaved game?', body: h('p', {}, `${MESSAGES.notSaving} If you leave now, progress since your last backup is lost.`), actions: [{ label: 'Download backup first', primary: true, onClick: () => { ctx.downloadBackup(); return true; } }, { label: 'Leave without saving', danger: true, onClick: go }] });
+  const go = (discard = false) => { const r = session.deactivate({ discard }); if (!r.ok) { toast(r.error, 'error'); return; } ui.view = 'garden'; ui.plot = null; render(); };
+  if ((session.mode === 'unsaved' || (session.mode === 'readonly' && session.dirty)) && session.state) {
+    openDialog({ title: 'Leave this unsaved game?', body: h('p', {}, `${MESSAGES.notSaving} If you leave now, progress since your last backup is lost.`), actions: [{ label: 'Download backup first', primary: true, onClick: () => { ctx.downloadBackup(); return true; } }, { label: 'Leave without saving', danger: true, onClick: () => go(true) }] });
     return;
   }
   go();
@@ -754,8 +754,8 @@ function notices() {
     const bad = session.notice === MESSAGES.saveFailed || session.notice === MESSAGES.blocked;
     const n = h('div', { class: `notice${bad ? ' bad' : ''}`, role: 'status' }, h('span', {}, session.notice));
     const row = h('div', { class: 'row' });
-    if (session.mode === 'readonly') row.append(h('button', { type: 'button', 'data-key': 'takeover', onclick: takeover }, 'Use this tab instead'));
-    if (session.state && !session.locked && session.mode !== 'readonly') row.append(h('button', { type: 'button', onclick: () => ctx.downloadBackup() }, 'Download backup'));
+    if (session.mode === 'readonly' && !session.dirty) row.append(h('button', { type: 'button', 'data-key': 'takeover', onclick: takeover }, 'Use this tab instead'));
+    if (session.state && !session.locked && (session.mode !== 'readonly' || session.dirty)) row.append(h('button', { type: 'button', onclick: () => ctx.downloadBackup() }, 'Download backup'));
     n.append(row);
     box.append(n);
   }
@@ -1006,7 +1006,7 @@ ctx.applyUpdate = () => {
     doIt();
     return;
   }
-  if (session.mode === 'unsaved' && s) {
+  if ((session.mode === 'unsaved' || (session.mode === 'readonly' && session.dirty)) && s) {
     openDialog({ title: 'Update and reload?', body: h('p', {}, `${MESSAGES.notSaving} Updating reloads the page, so download a backup first.`), actions: [{ label: 'Download backup', primary: true, onClick: () => { ctx.downloadBackup(); return true; } }, { label: 'Update anyway', danger: true, onClick: doIt }] });
     return;
   }

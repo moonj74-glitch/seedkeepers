@@ -14,8 +14,11 @@ function checkSecurity(s) {
 }
 
 export function readSecurityPolicy(storage, id) {
+  let a, b;
   try {
-    const a = storage.getItem(key(id, 'a')), b = storage.getItem(key(id, 'b'));
+    a = storage.getItem(key(id, 'a')); b = storage.getItem(key(id, 'b'));
+  } catch { return { status: 'blocked', unavailable: true, error: POLICY_ERROR }; }
+  try {
     if (a === null && b === null) return { status: 'missing', error: POLICY_ERROR };
     if (typeof a !== 'string' || a !== b || a.length > 1024) throw new Error('Policy copies differ.');
     const p = parseCanonical(a);

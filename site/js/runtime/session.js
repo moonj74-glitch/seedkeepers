@@ -8,7 +8,7 @@ import { createPinSecurity, checkPin, isPinShape } from '../save/pin.js';
 import { validateState } from '../save/validate.js';
 import { readSecurityPolicy, writeSecurityPolicy, sameSecurity, POLICY_ERROR } from '../save/security-policy.js';
 import {
-  writeCurrent, reconcileWrite, writeSession, inspectProfile, recoverFrom, createProfile, listProfiles, registerProfile, slotKey,
+  writeCurrent, reconcileWrite, writeSession, inspectProfile, recoverFrom, createProfile, listProfiles, registerProfile, slotKey, readSlotAt,
 } from '../save/storage.js';
 
 export const MESSAGES = {
@@ -96,7 +96,7 @@ export class GameSession {
   _onLockLost() {
     if (!this._lock) return;
     this._lock = null;
-    if (this.mode === 'persistent') { this.mode = 'readonly'; this.notice = MESSAGES.readOnly; this._emit('authority'); }
+    if (this.mode === 'persistent') { this.mode = 'readonly'; this.notice = this.dirty ? MESSAGES.saveFailed : MESSAGES.readOnly; this._emit('authority'); }
   }
 
   _releaseLock() {
@@ -124,6 +124,8 @@ export class GameSession {
     this.securityBlocked = false;
     this._policyText = profileId ? readSecurityPolicy(this.storage, profileId).text : null;
     this._usedNonces.clear();
+    this.openingWarning = null;
+    this.rotationWarning = null;
     this.notice = mode === 'unsaved' ? MESSAGES.notSaving : mode === 'readonly' ? MESSAGES.readOnly : null;
     this._emit('activated');
   }
@@ -136,9 +138,9 @@ export class GameSession {
 
   // The newest progress may exist only in this tab, because saving it failed. Never let go of it here.
   _keepWork() {
-    if (this.mode !== 'persistent' || !this.state) return { ok: true };
-    const r = this.flush();
-    if (this.dirty && r.status !== 'not-saving') return { ok: false, code: 'unsaved-work', error: MESSAGES.saveFailed, canExport: true };
+    if (!this.state) return { ok: true };
+    if (this.mode === 'persistent') this.flush();
+    if (this.dirty) return { ok: false, code: 'unsaved-work', error: MESSAGES.saveFailed, canExport: true };
     return { ok: true };
   }
 
@@ -314,6 +316,10 @@ export class GameSession {
 
   _checkToken(t) {
     if (!this.refreshSecurity()) return POLICY_ERROR;
+    if (this.pending?.importState) {
+      this.reconcile();
+      return this.pending?.importState ? 'A save is still being checked. Try again in a moment.' : 'That action is out of date.';
+    }
     if (!this.state) return 'No game is open.';
     if (this.locked) return 'Enter the PIN first.';
     if (this.mode === 'readonly') return MESSAGES.readOnly;
@@ -363,13 +369,29 @@ export class GameSession {
   save() {
     if (this.mode !== 'persistent' || !this._lock) return { status: 'not-saving' };
     if (this.writeStatus === 'uncertain') { this.reconcile(); if (this.writeStatus === 'uncertain') return { status: 'uncertain' }; }
-    if (!this.refreshSecurity({ notify: false })) return { status: 'blocked', error: POLICY_ERROR };
+    if (!this.refreshSecurity()) return { status: 'blocked', error: POLICY_ERROR };
     if (this.writeStatus === 'blocked') return { status: 'blocked' };
     if (!this.dirty) return { status: 'clean' };
     const snapshot = { state: this.state, stateRevision: this.stateRevision, activation: this.activation, profileId: this.profileId };
     const res = writeCurrent(this.storage, snapshot.profileId, snapshot.state, { now: this.now(), expectedLocalRevision: this.localRevision });
     this.applyWriteResult(snapshot, res);
     return res;
+  }
+
+  _copyStatus({ rotated, rotateError }) {
+    if (rotated) this.rotationWarning = null;
+    if (rotateError) this.rotationWarning = rotateError;
+    if (this.mode === 'persistent') this.notice = this.rotationWarning || this.openingWarning || null;
+  }
+
+  _finishReplacement(state, result) {
+    // Replacing this game does not replace its opening snapshot.
+    const { openingWarning, rotationWarning, profileId } = this;
+    this._activate(state, { mode: this._lock ? 'persistent' : 'readonly', profileId, localRevision: result.localRevision });
+    this.openingWarning = openingWarning;
+    this.rotationWarning = rotationWarning;
+    this._copyStatus(result);
+    this.locked = false;
   }
 
   // Applies a write outcome; callbacks from older activations or profiles are ignored.
@@ -381,7 +403,7 @@ export class GameSession {
       if (snapshot.stateRevision === this.stateRevision) this.dirty = false;
       this.writeStatus = 'idle';
       this.pending = null;
-      if (this.notice === MESSAGES.saveFailed) this.notice = null;
+      this._copyStatus(res);
     } else if (res.status === 'uncertain') {
       this.writeStatus = 'uncertain';
       this.pending = { ...res, snapshot };
@@ -399,18 +421,22 @@ export class GameSession {
 
   reconcile() {
     if (this.writeStatus !== 'uncertain' || !this.pending) return { status: 'none' };
-    const { snapshot } = this.pending;
+    const { snapshot, rotated, rotateError } = this.pending;
     const r = reconcileWrite(this.storage, snapshot.profileId, this.pending);
     const importState = this.pending.importState;
     if (r.status === 'verified' && importState && snapshot.activation === this.activation) {
       // the import did land: RAM must match what storage now holds
-      this._activate(importState, { mode: 'persistent', profileId: snapshot.profileId, localRevision: r.localRevision });
-      this.locked = false;
+      this._finishReplacement(importState, { ...r, rotated, rotateError });
+      this._emit('restored');
       return r;
     }
-    if (r.status === 'verified') { this.writeStatus = 'idle'; this.applyWriteResult(snapshot, r); }
+    if (r.status === 'verified') { this.writeStatus = 'idle'; this.applyWriteResult(snapshot, { ...r, rotated, rotateError }); }
     else if (r.status === 'pending') return r;
-    else if (r.status === 'not-written') { this.writeStatus = 'idle'; this.pending = null; }
+    else if (r.status === 'not-written') {
+      this.writeStatus = 'idle';
+      this.pending = null;
+      if (importState) this._copyStatus({ rotated, rotateError });
+    }
     else { this.writeStatus = 'blocked'; this.pending = null; this.notice = MESSAGES.blocked; }
     this._emit('save');
     return r;
@@ -444,6 +470,7 @@ export class GameSession {
 
   // Secondary tab: ask the owner to save and release, then acquire and reload from storage.
   async requestTakeover({ timeoutMs = 3000 } = {}) {
+    if (this.dirty) return { ok: false, error: MESSAGES.saveFailed, canExport: true };
     if (this.mode !== 'readonly' || !this.profileId) return { ok: false, error: 'This tab is not waiting for control.' };
     this._authorityEpoch = bump(this._authorityEpoch);
     const context = this._context();
@@ -520,6 +547,16 @@ export class GameSession {
   exportSaveCode() {
     if (!this.refreshSecurity()) return { ok: false, error: POLICY_ERROR };
     if (!this.state || this.locked) return { ok: false, error: 'Enter the PIN first.' };
+    if (this.pending?.importState) {
+      this.reconcile();
+      if (this.pending?.importState) return { ok: false, error: 'A save is still being checked. Try again in a moment.' };
+    }
+    if (this.mode === 'readonly' && this.profileId && !this.dirty) {
+      const current = readSlotAt(this.storage, this.profileId, 'current');
+      if (current.status !== 'ok' || current.slot.localRevision < this.localRevision) return { ok: false, error: MESSAGES.readOnly };
+      if (!this.refreshSecurity() || this.locked) return { ok: false, error: 'Enter the PIN first.' };
+      return { ok: true, code: encodeSave({ ...current.state, security: this.state.security }) };
+    }
     return { ok: true, code: encodeSave(this.state) };
   }
 
@@ -584,6 +621,7 @@ export class GameSession {
 
   // Steps 4-6: current-PIN gate for a protected target, revalidation, atomic commit.
   async commitImport(confirm, candidate, { currentPin } = {}) {
+    if (this.pending?.importState) return { ok: false, error: 'A save is still being checked. Try again in a moment.' };
     if (!this.refreshSecurity()) return { ok: false, error: POLICY_ERROR };
     if (!candidate.unlocked) return { ok: false, error: MESSAGES.originalPin };
     if (confirm.target === 'current') {
@@ -605,12 +643,12 @@ export class GameSession {
         if (res.status === 'uncertain') {
           this.writeStatus = 'uncertain';
           this.pending = { ...res, importState: imported, snapshot: { state: imported, stateRevision: -1, activation: this.activation, profileId: this.profileId } };
+          this.notice = 'A save is still being checked. Try again in a moment.';
+          this._emit('save');
         }
         return { ok: false, code: res.status, error: res.error || MESSAGES.saveFailed, canPlayUnsaved: true };
       }
-      const id = this.profileId;
-      this._activate(imported, { mode: 'persistent', profileId: id, localRevision: res.localRevision });
-      this.locked = false;
+      this._finishReplacement(imported, res);
       return { ok: true, target: 'current' };
     }
     if (confirm.target === 'new') {
@@ -640,11 +678,11 @@ export class GameSession {
   close() { this._authorityEpoch = bump(this._authorityEpoch); this.flush(); this._releaseLock(); }
 
   // Leave the current profile (e.g. to switch). Refused while a save outcome is unknown.
-  deactivate() {
+  deactivate({ discard = false } = {}) {
     const can = this._canSwitch();
     if (!can.ok) return can;
     const kept = this._keepWork();
-    if (!kept.ok) return kept;
+    if (!kept.ok && !discard) return kept;
     this._releaseLock();
     this.activation = bump(this.activation);
     this.viewGeneration = bump(this.viewGeneration);

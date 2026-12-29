@@ -12,7 +12,11 @@ const HEX32 = /^[0-9a-f]{32}$/;
 
 function get(storage, key) { try { return storage.getItem(key); } catch { return undefined; } }
 function put(storage, key, text) {
-  try { storage.setItem(key, text); } catch (e) { return { ok: false, error: e && e.name === 'QuotaExceededError' ? 'Storage is full.' : 'The browser refused to save.' }; }
+  try { storage.setItem(key, text); } catch (e) {
+    const observed = get(storage, key);
+    if (observed === text) return { ok: true };
+    return { ok: false, uncertain: observed === undefined, error: e && e.name === 'QuotaExceededError' ? 'Storage is full.' : 'The browser refused to save.' };
+  }
   const back = get(storage, key);
   if (back === text) return { ok: true };
   return { ok: false, uncertain: true, error: 'The saved copy did not read back correctly.' };
@@ -132,6 +136,7 @@ export function writeCurrent(storage, id, state, { now, expectedLocalRevision = 
     if (!p.ok) return { status: 'failed', error: p.error };
     policy = p;
   }
+  if (policy.unavailable) return { status: 'failed', error: POLICY_ERROR };
   if (policy.status !== 'ok' || !sameSecurity(state.security, policy.security)) return { status: 'blocked', error: POLICY_ERROR };
   if (cur.status === 'ok' && expectedLocalRevision !== null && cur.slot.localRevision !== expectedLocalRevision) {
     return { status: 'conflict', error: 'Another copy of the game saved this profile.', found: cur.slot.localRevision };
@@ -144,7 +149,9 @@ export function writeCurrent(storage, id, state, { now, expectedLocalRevision = 
     const prev = readSlotAt(storage, id, 'previous');
     const due = state.activeMs - cur.slot.previousRotatedAtActiveMs >= ROTATE_ACTIVE_MS || prev.status === 'missing'
       || state.activeMs < cur.slot.previousRotatedAtActiveMs; // a backup with less play time took this game's place
-    if (due && prev.status !== 'unknown') {
+    if (due && (prev.status === 'unknown' || prev.status === 'unavailable')) {
+      rotateError = prev.status === 'unknown' ? 'A newer version of Seedkeepers saved this profile. It was left untouched.' : 'Storage is not available.';
+    } else if (due) {
       const r = put(storage, slotKey(id, 'previous'), cur.text);
       if (r.ok) { rotated = true; previousRotatedAtActiveMs = state.activeMs; } else rotateError = r.error;
     }
@@ -152,7 +159,7 @@ export function writeCurrent(storage, id, state, { now, expectedLocalRevision = 
   const { slot, text } = buildSlot({ localRevision: base + 1, previousRotatedAtActiveMs, savedAtMs: now, save, policyRequired: true });
   const w = put(storage, slotKey(id, 'current'), text);
   if (w.ok) return { status: 'verified', localRevision: slot.localRevision, digest: slot.sha256, text, rotated, rotateError };
-  if (w.uncertain) return { status: 'uncertain', error: w.error, attemptedText: text, priorText: cur.text ?? null, localRevision: slot.localRevision, digest: slot.sha256 };
+  if (w.uncertain) return { status: 'uncertain', error: w.error, attemptedText: text, priorText: cur.text ?? null, localRevision: slot.localRevision, digest: slot.sha256, rotated, rotateError };
   return { status: 'failed', error: w.error, rotated };
 }
 
@@ -169,6 +176,9 @@ export function reconcileWrite(storage, id, pending) {
 
 // Opening snapshot: a verified copy of current taken when the profile opens.
 export function writeSession(storage, id, currentText) {
+  const old = readSlotAt(storage, id, 'session');
+  if (old.status === 'unknown') return { ok: false, error: 'A newer version of Seedkeepers saved this profile. It was left untouched.' };
+  if (old.status === 'unavailable') return { ok: false, error: 'Storage is not available.' };
   return put(storage, slotKey(id, 'session'), currentText);
 }
 
@@ -190,6 +200,7 @@ export function recoverFrom(storage, id, source, { now, authorizedPolicy = null 
   const info = inspectProfile(storage, id);
   if (info.current.status === 'ok') return { status: 'not-needed' };
   if (info.current.status === 'unknown') return { status: 'blocked', error: 'A newer version saved this profile; it was left untouched.' };
+  if (!['missing', 'corrupt'].includes(info.current.status)) return { status: 'blocked', error: 'Storage is not available.' };
   const policy = readSecurityPolicy(storage, id);
   if (policy.status !== 'ok' || (policy.security.kind === 'pin' && authorizedPolicy !== policy.text)) return { status: 'blocked', error: POLICY_ERROR };
   const chosen = info[source];
