@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="theme-color" content="#2d6b2a">
+  <meta name="description" content="Seedkeepers: grow corn, beans and squash, make crosses, and discover how traits are inherited. Unreleased test candidate.">
+  <title>Seedkeepers</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/ui/app.js"></script>
+</head>
+<body>
+  <div id="app">
+    <noscript><p>Seedkeepers needs JavaScript to run.</p></noscript>
+    <p id="boot">Loading Seedkeepers…</p>
+  </div>
+  <div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <div id="toasts" class="toasts" aria-hidden="true"></div>
+  <dialog id="dlg"></dialog>
+</body>
+</html>
